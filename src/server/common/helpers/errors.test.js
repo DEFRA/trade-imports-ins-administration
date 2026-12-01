@@ -23,7 +23,9 @@ describe('#errors', () => {
     })
 
     expect(result).toEqual(
-      expect.stringContaining('Page not found | trade-imports-ins-administration')
+      expect.stringContaining(
+        'Page not found | trade-imports-ins-administration'
+      )
     )
     expect(statusCode).toBe(statusCodes.notFound)
   })
