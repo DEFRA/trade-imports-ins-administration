@@ -14,7 +14,24 @@ const manifestPath = path.join(
 
 let viteManifest
 
-export function context(request) {
+const signedInUser = async (request) => {
+  const sessionId = request.auth?.credentials?.sessionId
+  const session = sessionId
+    ? await request.server.app.cache.get(sessionId)
+    : null
+
+  if (!session) {
+    return { isAuthenticated: false }
+  }
+
+  return {
+    isAuthenticated: true,
+    displayName: session.displayName || session.email || 'User',
+    email: session.email
+  }
+}
+
+export async function context(request) {
   if (config.get('isProduction') && !viteManifest) {
     try {
       viteManifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
@@ -30,6 +47,8 @@ export function context(request) {
     assetPath: `${assetPath}/assets`,
     serviceName: config.get('serviceName'),
     serviceUrl: '/',
+    authEnabled: config.get('auth.enabled'),
+    userSession: await signedInUser(request),
     breadcrumbs: [],
     navigation: buildNavigation(request),
     getAssetPath(asset) {
