@@ -14,6 +14,10 @@ const manifestPath = path.join(
 
 let viteManifest
 
+// A vite dev server serves the client sources at their own paths and writes no
+// manifest. Anything else serves the built files, whose names carry a hash.
+const servesBuiltAssets = () => !config.get('assets.viteDevServer')
+
 const signedInUser = async (request) => {
   const sessionId = request.auth?.credentials?.sessionId
   const session = sessionId
@@ -32,7 +36,7 @@ const signedInUser = async (request) => {
 }
 
 export async function context(request) {
-  if (config.get('isProduction') && !viteManifest) {
+  if (servesBuiltAssets() && !viteManifest) {
     try {
       viteManifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
     } catch (error) {
@@ -52,12 +56,12 @@ export async function context(request) {
     breadcrumbs: [],
     navigation: buildNavigation(request),
     getAssetPath(asset) {
-      if (!config.get('isProduction')) {
+      if (!servesBuiltAssets()) {
         return `${assetPath}/${asset}`
       }
 
-      const viteAssetPath = viteManifest?.[asset]?.file
-      return `${assetPath}/${viteAssetPath ?? asset}`
+      const builtAsset = viteManifest?.[asset]?.file
+      return `${assetPath}/${builtAsset ?? asset}`
     }
   }
 }

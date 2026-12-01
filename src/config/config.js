@@ -224,6 +224,14 @@ export const config = convict({
       env: 'TRACING_HEADER'
     }
   },
+  assets: {
+    viteDevServer: {
+      doc: 'Serve client assets through a vite dev server rather than the built files. Vite is a dev dependency, so this must be off in any built image, whatever NODE_ENV says.',
+      format: Boolean,
+      default: !isProduction && !isTest,
+      env: 'VITE_DEV_SERVER'
+    }
+  },
   auth: {
     enabled: {
       doc: 'Enable authentication (Bell + session cookie)',

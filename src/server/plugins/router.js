@@ -42,7 +42,7 @@ export const router = {
 
       await server.register(applicationRoutes())
 
-      if (!config.get('isProduction') && !config.get('isTest')) {
+      if (config.get('assets.viteDevServer')) {
         await serveFromVite(server)
       } else {
         await server.register(serveStaticFiles)
