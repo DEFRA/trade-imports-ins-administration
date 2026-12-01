@@ -1,4 +1,5 @@
 {% extends 'layouts/page.njk' %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 
 {% block content %}
   {{ appHeading({
@@ -8,9 +9,19 @@
 
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
-      <div class="govuk-body" data-testid="app-page-body">
-        <p></p>
-      </div>
+      <h2 class="govuk-heading-m">Animals</h2>
+      {{ govukButton({
+        text: "Animal notifications",
+        href: "/animals/notifications"
+      }) }}
+      {{ govukButton({
+        text: "Outbox events",
+        href: "/animals/outbox-events"
+      }) }}
+      {{ govukButton({
+        text: "DLQ process",
+        href: "/animals/dlq-events"
+      }) }}
     </div>
   </div>
 

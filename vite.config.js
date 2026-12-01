@@ -10,6 +10,8 @@ export default defineConfig({
       input: {
         htmlAssets: 'src/client/assets.html',
         application: 'src/client/javascripts/application.js',
+        notifications: 'src/client/javascripts/notifications.js',
+        dlqEvents: 'src/client/javascripts/dlq-events.js',
         applicationCss: 'src/client/stylesheets/application.scss'
       }
     },

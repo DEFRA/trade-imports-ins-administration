@@ -107,9 +107,13 @@ describe('context and cache', () => {
         contextImport.context(mockRequest)
       })
 
-      test('Should log that the Vite Manifest file is not available', () => {
+      test('Should log the read failure with its cause and the path it tried', () => {
         expect(mockLoggerError).toHaveBeenCalledWith(
-          'Vite manifest.json not found'
+          expect.objectContaining({
+            err: expect.any(SyntaxError),
+            manifestPath: expect.stringContaining('manifest.json')
+          }),
+          'Asset manifest could not be read, falling back to unhashed asset paths'
         )
       })
     })

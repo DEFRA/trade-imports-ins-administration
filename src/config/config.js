@@ -13,6 +13,9 @@ const isProduction = process.env.NODE_ENV === 'production'
 const isTest = process.env.NODE_ENV === 'test'
 const isDevelopment = process.env.NODE_ENV === 'development'
 
+const csrfEnabled = !isTest
+const csrfCookieSecure = isDevelopment || isTest || isProduction
+
 convict.addFormats(convictFormatWithValidator)
 
 export const config = convict({
@@ -153,6 +156,12 @@ export const config = convict({
         format: Boolean,
         default: isProduction,
         env: 'SESSION_COOKIE_SECURE'
+      },
+      sameSite: {
+        doc: 'SameSite attribute for the Bell OAuth state cookie',
+        format: ['Strict', 'Lax', 'None'],
+        default: 'Lax',
+        env: 'AUTH_COOKIE_SAME_SITE'
       }
     }
   },
@@ -213,6 +222,129 @@ export const config = convict({
       format: String,
       default: 'x-cdp-request-id',
       env: 'TRACING_HEADER'
+    }
+  },
+  auth: {
+    enabled: {
+      doc: 'Enable authentication (Bell + session cookie)',
+      format: Boolean,
+      default: true,
+      env: 'AUTH_ENABLED'
+    },
+    cookieName: {
+      doc: 'Auth session cookie name. Each service uses a distinct name in development so signing in to one does not overwrite another session on localhost.',
+      format: String,
+      default: 'sid',
+      env: 'AUTH_SESSION_COOKIE_NAME'
+    }
+  },
+  defraId: {
+    oidcDiscoveryUrl: {
+      doc: 'Defra ID OIDC well-known configuration URL',
+      format: String,
+      default:
+        'http://localhost:3007/idphub/b2c/b2c_1a_cui_cpdev_signupsigninsfi/.well-known/openid-configuration',
+      env: 'DEFRA_ID_OIDC_CONFIGURATION_URL'
+    },
+    clientId: {
+      doc: 'Defra ID client ID',
+      format: String,
+      default: 'test-client-id',
+      env: 'DEFRA_ID_CLIENT_ID',
+      nullable: false
+    },
+    clientSecret: {
+      doc: 'Defra ID client secret',
+      format: String,
+      default: 'test-secret',
+      env: 'DEFRA_ID_CLIENT_SECRET',
+      sensitive: true
+    },
+    serviceId: {
+      doc: 'Defra ID service ID',
+      format: String,
+      default: 'trade-imports-ins-administration',
+      env: 'DEFRA_ID_SERVICE_ID'
+    },
+    policy: {
+      doc: 'Defra ID B2C policy name',
+      format: String,
+      default: 'b2c_1a_cui_cpdev_signupsigninsfi',
+      env: 'DEFRA_ID_POLICY'
+    },
+    redirectUrl: {
+      doc: 'Redirect URL after Defra ID sign-in (OIDC callback)',
+      format: String,
+      default: `http://localhost:${process.env.PORT ?? 3005}/auth/sign-in-oidc`,
+      env: 'DEFRA_ID_REDIRECT_URL'
+    },
+    signOutRedirectUrl: {
+      doc: 'Redirect URL after Defra ID sign-out',
+      format: String,
+      default: `http://localhost:${process.env.PORT ?? 3005}/auth/sign-out-oidc`,
+      env: 'DEFRA_ID_SIGN_OUT_REDIRECT_URL'
+    },
+    browserFacingHostnameRewrite: {
+      enabled: {
+        doc: 'Rewrite internal OIDC hostnames in Defra ID URLs, for local environments',
+        format: Boolean,
+        default: !isProduction,
+        env: 'DEFRA_ID_BROWSER_FACING_HOSTNAME_REWRITE_ENABLED'
+      },
+      from: {
+        doc: 'Internal OIDC hostnames covered by the rewrite',
+        format: Array,
+        default: ['host.docker.internal', 'trade-imports-defra-id-stub']
+      },
+      to: {
+        doc: 'Hostname the rewrite produces',
+        format: String,
+        default: 'localhost',
+        env: 'DEFRA_ID_BROWSER_FACING_HOSTNAME_REWRITE_TO'
+      }
+    },
+    refreshTokens: {
+      doc: 'True if Defra Identity refresh tokens are enabled.',
+      format: Boolean,
+      default: true,
+      env: 'DEFRA_ID_REFRESH_TOKENS'
+    }
+  },
+  csrf: {
+    enabled: {
+      doc: 'Enable CSRF protection (disabled during test runs)',
+      format: Boolean,
+      default: csrfEnabled
+    },
+    cookie: {
+      secure: {
+        doc: 'Set secure flag on CSRF cookie',
+        format: Boolean,
+        default: csrfCookieSecure
+      }
+    }
+  },
+  tradeImportsAnimalsBackendApi: {
+    baseUrl: {
+      doc: 'Trade Imports Animals Backend API base URL',
+      format: String,
+      default: 'http://localhost:8085',
+      env: 'TRADE_IMPORTS_ANIMALS_BACKEND_URL'
+    }
+  },
+  tradeImportsAnimalsAdminSecret: {
+    doc: 'Secret passed to the animals backend to authenticate requests from this service',
+    format: String,
+    default: 'local-trade-imports-animals-admin-secret',
+    env: 'TRADE_IMPORTS_ANIMALS_ADMIN_SECRET',
+    sensitive: true
+  },
+  dynamicsGatewayApi: {
+    baseUrl: {
+      doc: 'Trade Imports Dynamics Gateway API base URL (DLQ list/replay/delete)',
+      format: String,
+      default: 'http://localhost:8088',
+      env: 'TRADE_IMPORTS_DYNAMICS_GATEWAY_URL'
     }
   }
 })

@@ -19,7 +19,10 @@ export function context(request) {
     try {
       viteManifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
     } catch (error) {
-      logger.error(`Vite ${path.basename(manifestPath)} not found`)
+      logger.error(
+        { err: error, manifestPath },
+        'Asset manifest could not be read, falling back to unhashed asset paths'
+      )
     }
   }
 

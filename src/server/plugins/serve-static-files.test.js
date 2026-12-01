@@ -1,5 +1,13 @@
+import { vi } from 'vitest'
+
 import { startServer } from '#/server/common/helpers/start-server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
+
+vi.mock('#/config/config.js', async (importOriginal) => {
+  const { authDisabledConfig } =
+    await import('#/test-helpers/auth-disabled-config.js')
+  return authDisabledConfig(importOriginal)
+})
 
 describe('#serveStaticFiles', () => {
   let server
