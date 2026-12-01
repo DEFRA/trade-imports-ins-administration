@@ -1,6 +1,10 @@
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-import { dlqClient } from '#/server/common/clients/dlq-client.js'
+import {
+  refuses,
+  servesJson,
+  useBackendAnswers
+} from '#/test-helpers/backend-answers.js'
 
 vi.mock('#/config/config.js', async (importOriginal) => {
   const { authDisabledConfig } =
@@ -8,18 +12,11 @@ vi.mock('#/config/config.js', async (importOriginal) => {
   return authDisabledConfig(importOriginal)
 })
 
-vi.mock('#/server/common/clients/dlq-client.js', () => ({
-  dlqClient: {
-    list: vi.fn(),
-    replayAll: vi.fn(),
-    deleteAll: vi.fn()
-  }
-}))
-
 const REDIRECT = 302
 
 describe('#dlqEventsController', () => {
   let server
+  const { answerWith, calls } = useBackendAnswers()
 
   beforeAll(async () => {
     server = await createServer()
@@ -30,19 +27,13 @@ describe('#dlqEventsController', () => {
     await server.stop({ timeout: 0 })
   })
 
-  beforeEach(() => {
-    vi.resetAllMocks()
-  })
+  const gatewayServing = (queue) => answerWith(() => servesJson(queue))
 
   describe('GET /animals/dlq-events', () => {
-    test('Should list the first 20 messages and render the table', async () => {
-      dlqClient.list.mockResolvedValue({
+    test('Should ask the gateway for the first 20 messages and render them', async () => {
+      gatewayServing({
         messages: [
-          {
-            id: 'evt-1',
-            message_group_id: 'group-a',
-            body: '{"key":"a"}'
-          }
+          { id: 'evt-1', message_group_id: 'group-a', body: '{"key":"a"}' }
         ],
         approximate_count: 5
       })
@@ -53,9 +44,12 @@ describe('#dlqEventsController', () => {
       })
 
       expect(statusCode).toBe(statusCodes.ok)
-      expect(dlqClient.list).toHaveBeenCalledWith(expect.any(String), {
-        limit: 20
-      })
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: 'http://localhost:8088/dlq/notifications?limit=20'
+        }
+      ])
       expect(result).toEqual(expect.stringContaining('DLQ process'))
       expect(result).toEqual(expect.stringContaining('evt-1'))
       expect(result).toEqual(expect.stringContaining('group-a'))
@@ -63,8 +57,8 @@ describe('#dlqEventsController', () => {
       expect(result).toEqual(expect.stringContaining('approximately 5'))
     })
 
-    test('Should show an error banner when the gateway list call fails', async () => {
-      dlqClient.list.mockRejectedValue(new Error('gateway down'))
+    test('Should show an error banner when the gateway refuses the list call', async () => {
+      answerWith(() => refuses(503, 'Service Unavailable'))
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -83,7 +77,7 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should render the empty state when there are no messages', async () => {
-      dlqClient.list.mockResolvedValue({ messages: [], approximate_count: 0 })
+      gatewayServing({ messages: [], approximate_count: 0 })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -111,10 +105,7 @@ describe('#dlqEventsController', () => {
     ])(
       'Should show a banner after a %s redirect',
       async (queryString, expectedBannerText) => {
-        dlqClient.list.mockResolvedValue({
-          messages: [],
-          approximate_count: 0
-        })
+        gatewayServing({ messages: [], approximate_count: 0 })
 
         const { result } = await server.inject({
           method: 'GET',
@@ -126,13 +117,9 @@ describe('#dlqEventsController', () => {
     )
 
     test('Should render a non-JSON message body as-is', async () => {
-      dlqClient.list.mockResolvedValue({
+      gatewayServing({
         messages: [
-          {
-            id: 'evt-1',
-            message_group_id: 'group-a',
-            body: 'not json'
-          }
+          { id: 'evt-1', message_group_id: 'group-a', body: 'not json' }
         ],
         approximate_count: 1
       })
@@ -147,9 +134,9 @@ describe('#dlqEventsController', () => {
     })
   })
 
-  describe('POST /dlq-events', () => {
-    test('Should start a replay-all and redirect with a success banner', async () => {
-      dlqClient.replayAll.mockResolvedValue()
+  describe('POST /animals/dlq-events', () => {
+    test('Should ask the gateway to replay every message, then redirect with a success banner', async () => {
+      answerWith(() => servesJson({}))
 
       const { statusCode, headers } = await server.inject({
         method: 'POST',
@@ -157,13 +144,18 @@ describe('#dlqEventsController', () => {
         payload: { action: 'replay-all' }
       })
 
-      expect(dlqClient.replayAll).toHaveBeenCalledWith(expect.any(String))
+      expect(calls()).toEqual([
+        {
+          method: 'POST',
+          url: 'http://localhost:8088/dlq/notifications/replay-all'
+        }
+      ])
       expect(statusCode).toBe(REDIRECT)
       expect(headers.location).toBe('/animals/dlq-events?replayed=1')
     })
 
-    test('Should start a delete-all and redirect with a success banner', async () => {
-      dlqClient.deleteAll.mockResolvedValue()
+    test('Should ask the gateway to delete every message, then redirect with a success banner', async () => {
+      answerWith(() => servesJson({}))
 
       const { headers } = await server.inject({
         method: 'POST',
@@ -171,12 +163,17 @@ describe('#dlqEventsController', () => {
         payload: { action: 'delete-all' }
       })
 
-      expect(dlqClient.deleteAll).toHaveBeenCalledWith(expect.any(String))
+      expect(calls()).toEqual([
+        {
+          method: 'POST',
+          url: 'http://localhost:8088/dlq/notifications/delete-all'
+        }
+      ])
       expect(headers.location).toBe('/animals/dlq-events?deleted=1')
     })
 
-    test('Should redirect with action-failed when the gateway call throws', async () => {
-      dlqClient.replayAll.mockRejectedValue(new Error('gateway down'))
+    test('Should redirect with action-failed when the gateway refuses the call', async () => {
+      answerWith(() => refuses(503, 'Service Unavailable'))
 
       const { headers } = await server.inject({
         method: 'POST',
@@ -187,27 +184,29 @@ describe('#dlqEventsController', () => {
       expect(headers.location).toBe('/animals/dlq-events?error=action-failed')
     })
 
-    test('Should redirect with invalid-action and not call the gateway for an unrecognised action', async () => {
+    test('Should reach the gateway for no unrecognised action, and redirect with invalid-action', async () => {
+      answerWith(() => servesJson({}))
+
       const { headers } = await server.inject({
         method: 'POST',
         url: '/animals/dlq-events',
         payload: { action: 'not-a-real-action' }
       })
 
-      expect(dlqClient.replayAll).not.toHaveBeenCalled()
-      expect(dlqClient.deleteAll).not.toHaveBeenCalled()
+      expect(calls()).toEqual([])
       expect(headers.location).toBe('/animals/dlq-events?error=invalid-action')
     })
 
-    test('Should redirect with invalid-action when no action is supplied', async () => {
+    test('Should reach the gateway for no missing action, and redirect with invalid-action', async () => {
+      answerWith(() => servesJson({}))
+
       const { headers } = await server.inject({
         method: 'POST',
         url: '/animals/dlq-events',
         payload: {}
       })
 
-      expect(dlqClient.replayAll).not.toHaveBeenCalled()
-      expect(dlqClient.deleteAll).not.toHaveBeenCalled()
+      expect(calls()).toEqual([])
       expect(headers.location).toBe('/animals/dlq-events?error=invalid-action')
     })
   })

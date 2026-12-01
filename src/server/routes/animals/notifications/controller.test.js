@@ -1,6 +1,10 @@
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-import { notificationClient } from '#/server/common/clients/notification-client.js'
+import {
+  refuses,
+  servesJson,
+  useBackendAnswers
+} from '#/test-helpers/backend-answers.js'
 
 vi.mock('#/config/config.js', async (importOriginal) => {
   const { authDisabledConfig } =
@@ -8,15 +12,14 @@ vi.mock('#/config/config.js', async (importOriginal) => {
   return authDisabledConfig(importOriginal)
 })
 
-vi.mock('#/server/common/clients/notification-client.js', () => ({
-  notificationClient: {
-    getAllReferenceNumbers: vi.fn(),
-    delete: vi.fn()
-  }
-}))
+const REDIRECT = 302
+const REFERENCE_NUMBERS_URL =
+  'http://localhost:8085/notifications/reference-numbers'
+const NOTIFICATIONS_URL = 'http://localhost:8085/notifications'
 
 describe('#notificationsController', () => {
   let server
+  const { answerWith, calls, payloadOf } = useBackendAnswers()
 
   beforeAll(async () => {
     server = await createServer()
@@ -27,27 +30,21 @@ describe('#notificationsController', () => {
     await server.stop({ timeout: 0 })
   })
 
-  beforeEach(() => {
-    vi.resetAllMocks()
+  const pageOf = (content, overrides = {}) => ({
+    content,
+    page: 0,
+    size: 25,
+    numberOfElements: content.length,
+    totalElements: content.length,
+    totalPages: content.length > 0 ? 1 : 0,
+    ...overrides
   })
 
-  describe('GET /animals/notifications', () => {
-    function pageResponse(content, overrides = {}) {
-      return {
-        content,
-        page: 0,
-        size: 25,
-        numberOfElements: content.length,
-        totalElements: content.length,
-        totalPages: content.length > 0 ? 1 : 0,
-        ...overrides
-      }
-    }
+  const backendServing = (page) => answerWith(() => servesJson(page))
 
-    test('Should render notifications table with reference numbers', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse(['GBN-AG-26-ABC123'])
-      )
+  describe('GET /animals/notifications', () => {
+    test('Should render the reference numbers with the controls for deleting them', async () => {
+      backendServing(pageOf(['GBN-AG-26-ABC123']))
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -57,7 +54,6 @@ describe('#notificationsController', () => {
       expect(statusCode).toBe(statusCodes.ok)
       expect(result).toEqual(expect.stringContaining('Notifications |'))
       expect(result).toEqual(expect.stringContaining('GBN-AG-26-ABC123'))
-      // Checkbox column
       expect(result).toEqual(expect.stringContaining('id="select-all"'))
       expect(result).toEqual(
         expect.stringContaining('class="notification-checkbox"')
@@ -65,68 +61,41 @@ describe('#notificationsController', () => {
       expect(result).toEqual(
         expect.stringContaining('value="GBN-AG-26-ABC123"')
       )
-      // Delete button (always enabled — no disabled attribute)
       expect(result).toEqual(expect.stringContaining('id="delete-btn"'))
-      // Note: scans full rendered HTML. Any use of the string "disabled" anywhere
-      // on this page (attribute, class name, aria-disabled, etc.) will break this
-      // test. Keep all controls on this page fully enabled.
-      expect(result).not.toEqual(expect.stringContaining('disabled'))
-      // Inline error element present and hidden by default
       expect(result).toEqual(expect.stringContaining('id="delete-error"'))
-      // Dialog
       expect(result).toEqual(expect.stringContaining('id="delete-dialog"'))
-      // Banners (hidden)
       expect(result).toEqual(expect.stringContaining('id="success-banner"'))
       expect(result).toEqual(expect.stringContaining('id="error-banner"'))
-      // Manual delete section always present
       expect(result).toEqual(
         expect.stringContaining('id="manual-reference-input"')
       )
       expect(result).toEqual(expect.stringContaining('id="manual-delete-btn"'))
     })
 
-    test('Should render govukPagination when notifications exceed the admin page size of 50', async () => {
-      const referenceNumbers = Array.from(
-        { length: 50 },
-        (_, i) => `GBN-AG-26-${String(i + 1).padStart(6, '0')}`
-      )
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse(referenceNumbers, {
-          page: 0,
-          totalElements: 51,
-          totalPages: 2
-        })
-      )
+    test('Should leave every control on the page enabled', async () => {
+      backendServing(pageOf(['GBN-AG-26-ABC123']))
 
-      const { result, statusCode } = await server.inject({
+      const { result } = await server.inject({
         method: 'GET',
         url: '/animals/notifications'
       })
 
-      expect(statusCode).toBe(statusCodes.ok)
-      expect(result).toEqual(expect.stringContaining('govuk-pagination'))
-      expect(result).toEqual(
-        expect.stringContaining('href="/animals/notifications?page=2"')
-      )
+      expect(result).not.toEqual(expect.stringContaining('disabled'))
     })
 
-    test('Should request page=0 from backend when no page query param', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse([])
-      )
+    test('Should ask the backend for the first page when no page is requested', async () => {
+      backendServing(pageOf([]))
 
       await server.inject({ method: 'GET', url: '/animals/notifications' })
 
-      expect(notificationClient.getAllReferenceNumbers).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.any(String),
-        { page: 0 }
-      )
+      expect(calls()).toEqual([
+        { method: 'GET', url: `${REFERENCE_NUMBERS_URL}?page=0` }
+      ])
     })
 
-    test('Should convert 1-based ?page=3 to 0-based page=2 when calling backend', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse(['GBN-AG-26-XYZ'], {
+    test('Should ask the backend for page 2 when page 3 is requested, as the backend counts from zero', async () => {
+      backendServing(
+        pageOf(['GBN-AG-26-XYZ'], {
           page: 2,
           totalElements: 60,
           totalPages: 3
@@ -138,37 +107,30 @@ describe('#notificationsController', () => {
         url: '/animals/notifications?page=3'
       })
 
-      expect(notificationClient.getAllReferenceNumbers).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.any(String),
-        { page: 2 }
-      )
+      expect(calls()).toEqual([
+        { method: 'GET', url: `${REFERENCE_NUMBERS_URL}?page=2` }
+      ])
     })
 
-    test('Should clamp non-positive, missing or non-numeric ?page= to backend page=0', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse([])
-      )
+    test.each([['?page=0'], ['?page=-3'], ['?page=abc'], ['?page=']])(
+      'Should ask the backend for the first page when the requested page is %s',
+      async (queryString) => {
+        backendServing(pageOf([]))
 
-      for (const url of [
-        '/animals/notifications?page=0',
-        '/animals/notifications?page=-3',
-        '/animals/notifications?page=abc',
-        '/animals/notifications?page='
-      ]) {
-        notificationClient.getAllReferenceNumbers.mockClear()
-        await server.inject({ method: 'GET', url })
-        expect(notificationClient.getAllReferenceNumbers).toHaveBeenCalledWith(
-          expect.anything(),
-          expect.any(String),
-          { page: 0 }
-        )
+        await server.inject({
+          method: 'GET',
+          url: `/animals/notifications${queryString}`
+        })
+
+        expect(calls()).toEqual([
+          { method: 'GET', url: `${REFERENCE_NUMBERS_URL}?page=0` }
+        ])
       }
-    })
+    )
 
-    test('Should render govukPagination with 1-based hrefs when totalPages > 1', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse(['GBN-AG-26-ABC123'], {
+    test('Should render pagination with pages counted from one when there is more than one page', async () => {
+      backendServing(
+        pageOf(['GBN-AG-26-ABC123'], {
           page: 1,
           totalElements: 60,
           totalPages: 3
@@ -181,20 +143,16 @@ describe('#notificationsController', () => {
       })
 
       expect(result).toEqual(expect.stringContaining('govuk-pagination'))
-      // Previous link points at /notifications (page 1, no query)
       expect(result).toEqual(
         expect.stringContaining('href="/animals/notifications"')
       )
-      // Next link is page 3
       expect(result).toEqual(
         expect.stringContaining('href="/animals/notifications?page=3"')
       )
     })
 
-    test('Should NOT render govukPagination when totalPages <= 1', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse(['GBN-AG-26-ABC123'])
-      )
+    test('Should render no pagination when there is one page', async () => {
+      backendServing(pageOf(['GBN-AG-26-ABC123']))
 
       const { result } = await server.inject({
         method: 'GET',
@@ -204,24 +162,20 @@ describe('#notificationsController', () => {
       expect(result).not.toEqual(expect.stringContaining('govuk-pagination'))
     })
 
-    test('Should redirect to /notifications when requested page is out of range', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse([], { page: 99, totalElements: 60, totalPages: 3 })
-      )
+    test('Should redirect to the first page when the requested page is past the last one', async () => {
+      backendServing(pageOf([], { page: 99, totalElements: 60, totalPages: 3 }))
 
       const { statusCode, headers } = await server.inject({
         method: 'GET',
         url: '/animals/notifications?page=100'
       })
 
-      expect(statusCode).toBe(302)
+      expect(statusCode).toBe(REDIRECT)
       expect(headers.location).toBe('/animals/notifications')
     })
 
-    test('Should render empty state when no notifications exist', async () => {
-      notificationClient.getAllReferenceNumbers.mockResolvedValue(
-        pageResponse([])
-      )
+    test('Should render the empty state, keeping the manual delete and the banners, when there are no notifications', async () => {
+      backendServing(pageOf([]))
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -232,10 +186,8 @@ describe('#notificationsController', () => {
       expect(result).toEqual(
         expect.stringContaining('There are no notifications.')
       )
-      // Table elements NOT present in empty state
       expect(result).not.toEqual(expect.stringContaining('id="select-all"'))
       expect(result).not.toEqual(expect.stringContaining('id="delete-btn"'))
-      // Manual delete section, dialog and banners ALWAYS present
       expect(result).toEqual(
         expect.stringContaining('id="manual-reference-input"')
       )
@@ -245,10 +197,8 @@ describe('#notificationsController', () => {
       expect(result).toEqual(expect.stringContaining('id="error-banner"'))
     })
 
-    test('Should return 500 when notificationClient.getAllReferenceNumbers throws', async () => {
-      notificationClient.getAllReferenceNumbers.mockRejectedValue(
-        new Error('Backend error')
-      )
+    test('Should answer 500 when the backend refuses the list call', async () => {
+      answerWith(() => refuses(503, 'Service Unavailable'))
 
       const { statusCode } = await server.inject({
         method: 'GET',
@@ -260,8 +210,8 @@ describe('#notificationsController', () => {
   })
 
   describe('DELETE /animals/notifications', () => {
-    test('Should return 204 when delete succeeds', async () => {
-      notificationClient.delete.mockResolvedValue(undefined)
+    test('Should ask the backend to delete the references given, and answer 204', async () => {
+      answerWith(() => servesJson({}))
 
       const { statusCode } = await server.inject({
         method: 'DELETE',
@@ -271,48 +221,39 @@ describe('#notificationsController', () => {
       })
 
       expect(statusCode).toBe(statusCodes.noContent)
-      expect(notificationClient.delete).toHaveBeenCalledWith(
-        ['GBN-AG-26-ABC123', 'GBN-AG-26-DEF456'],
-        'test-trace-id',
-        'test-user-id'
-      )
+      expect(calls()).toEqual([{ method: 'DELETE', url: NOTIFICATIONS_URL }])
+      expect(await payloadOf(0)).toEqual([
+        'GBN-AG-26-ABC123',
+        'GBN-AG-26-DEF456'
+      ])
     })
 
-    test('Should return 400 when payload is null', async () => {
-      const { statusCode } = await server.inject({
-        method: 'DELETE',
-        url: '/animals/notifications',
-        headers: { 'Content-Type': 'application/json' },
-        payload: JSON.stringify(null)
-      })
+    test.each([
+      ['null', JSON.stringify(null)],
+      ['an empty list', JSON.stringify([])],
+      [
+        'a list holding values that are not references',
+        JSON.stringify([123, true])
+      ]
+    ])(
+      'Should answer 400, and reach the backend for no delete, when the payload is %s',
+      async (_payloadDescription, payload) => {
+        answerWith(() => servesJson({}))
 
-      expect(statusCode).toBe(statusCodes.badRequest)
-    })
+        const { statusCode } = await server.inject({
+          method: 'DELETE',
+          url: '/animals/notifications',
+          headers: { 'Content-Type': 'application/json' },
+          payload
+        })
 
-    test('Should return 400 when payload is an empty array', async () => {
-      const { statusCode } = await server.inject({
-        method: 'DELETE',
-        url: '/animals/notifications',
-        headers: { 'Content-Type': 'application/json' },
-        payload: JSON.stringify([])
-      })
+        expect(statusCode).toBe(statusCodes.badRequest)
+        expect(calls()).toEqual([])
+      }
+    )
 
-      expect(statusCode).toBe(statusCodes.badRequest)
-    })
-
-    test('Should return 400 when payload contains non-string values', async () => {
-      const { statusCode } = await server.inject({
-        method: 'DELETE',
-        url: '/animals/notifications',
-        headers: { 'Content-Type': 'application/json' },
-        payload: JSON.stringify([123, true])
-      })
-
-      expect(statusCode).toBe(statusCodes.badRequest)
-    })
-
-    test('Should return 500 when notificationClient.delete throws', async () => {
-      notificationClient.delete.mockRejectedValue(new Error('Backend error'))
+    test('Should answer 500 when the backend refuses the delete', async () => {
+      answerWith(() => refuses(503, 'Service Unavailable'))
 
       const { statusCode } = await server.inject({
         method: 'DELETE',

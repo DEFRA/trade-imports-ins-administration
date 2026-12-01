@@ -1,7 +1,10 @@
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-import { notificationClient } from '#/server/common/clients/notification-client.js'
-import { dlqClient } from '#/server/common/clients/dlq-client.js'
+import {
+  refuses,
+  servesJson,
+  useBackendAnswers
+} from '#/test-helpers/backend-answers.js'
 
 vi.mock('#/config/config.js', async (importOriginal) => {
   const { authDisabledConfig } =
@@ -9,27 +12,19 @@ vi.mock('#/config/config.js', async (importOriginal) => {
   return authDisabledConfig(importOriginal)
 })
 
-vi.mock('#/server/common/clients/notification-client.js', () => ({
-  notificationClient: {
-    getAllReferenceNumbers: vi.fn(),
-    delete: vi.fn(),
-    getOutboxEvents: vi.fn(),
-    replay: vi.fn()
-  }
-}))
-
-vi.mock('#/server/common/clients/dlq-client.js', () => ({
-  dlqClient: {
-    list: vi.fn(),
-    replayAll: vi.fn(),
-    deleteAll: vi.fn()
-  }
-}))
-
 const REDIRECT = 302
+const ANIMALS_BACKEND = 'http://localhost:8085'
+const DLQ_URL = 'http://localhost:8088/dlq/notifications'
+
+const anEvent = {
+  aggregateVersion: 1,
+  eventType: 'SomeType',
+  timestamp: '2026-07-13T10:00:00Z'
+}
 
 describe('#outboxEventsController', () => {
   let server
+  const { answerWith, calls } = useBackendAnswers()
 
   beforeAll(async () => {
     server = await createServer()
@@ -40,12 +35,27 @@ describe('#outboxEventsController', () => {
     await server.stop({ timeout: 0 })
   })
 
-  beforeEach(() => {
-    vi.resetAllMocks()
-  })
+  const answerPerService = ({ outboxEvents, deadLetterQueue, replay }) =>
+    answerWith((request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname.endsWith('/outbox-events')) return outboxEvents
+      if (pathname.endsWith('/replay')) return replay
+      return deadLetterQueue
+    })
+
+  const serving = ({ events = [], queueDepth = 0 } = {}) =>
+    answerPerService({
+      outboxEvents: servesJson(events),
+      deadLetterQueue: servesJson({
+        messages: [],
+        approximate_count: queueDepth
+      })
+    })
 
   describe('GET /animals/outbox-events', () => {
-    test('Should render search form without results when no referenceNumber query param', async () => {
+    test('Should render the search form, and reach no backend, when no reference number is given', async () => {
+      serving()
+
       const { result, statusCode } = await server.inject({
         method: 'GET',
         url: '/animals/outbox-events'
@@ -55,28 +65,28 @@ describe('#outboxEventsController', () => {
       expect(result).toEqual(expect.stringContaining('Outbox events |'))
       expect(result).toEqual(expect.stringContaining('id="referenceNumber"'))
       expect(result).not.toEqual(expect.stringContaining('govuk-table'))
-      expect(notificationClient.getOutboxEvents).not.toHaveBeenCalled()
-      expect(dlqClient.list).not.toHaveBeenCalled()
+      expect(calls()).toEqual([])
     })
 
-    test('Should render events table when referenceNumber is provided and events exist', async () => {
+    test('Should ask the backend for the notification events and render them', async () => {
       const referenceNumber = 'DRAFT.IMP.2026.abc123'
-      const events = [
-        {
-          aggregateVersion: 1,
-          eventType: 'uk.gov.defra.imports.notification.NotificationSubmitted',
-          timestamp: '2026-05-18T10:00:00Z',
-          data: { referenceNumber }
-        },
-        {
-          aggregateVersion: 2,
-          eventType: 'uk.gov.defra.imports.notification.NotificationSubmitted',
-          timestamp: '2026-05-18T11:00:00Z',
-          data: { referenceNumber }
-        }
-      ]
-      notificationClient.getOutboxEvents.mockResolvedValue(events)
-      dlqClient.list.mockResolvedValue({ messages: [], approximate_count: 0 })
+      serving({
+        events: [
+          {
+            ...anEvent,
+            eventType:
+              'uk.gov.defra.imports.notification.NotificationSubmitted',
+            data: { referenceNumber }
+          },
+          {
+            ...anEvent,
+            aggregateVersion: 2,
+            eventType:
+              'uk.gov.defra.imports.notification.NotificationSubmitted',
+            data: { referenceNumber }
+          }
+        ]
+      })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -84,6 +94,13 @@ describe('#outboxEventsController', () => {
       })
 
       expect(statusCode).toBe(statusCodes.ok)
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: `${ANIMALS_BACKEND}/notifications/${referenceNumber}/outbox-events`
+        },
+        { method: 'GET', url: `${DLQ_URL}?limit=1` }
+      ])
       expect(result).toEqual(expect.stringContaining('govuk-table'))
       expect(result).toEqual(
         expect.stringContaining(
@@ -91,22 +108,11 @@ describe('#outboxEventsController', () => {
         )
       )
       expect(result).toEqual(expect.stringContaining('View JSON'))
-      expect(notificationClient.getOutboxEvents).toHaveBeenCalledWith(
-        referenceNumber,
-        expect.any(String)
-      )
     })
 
-    test('Should show Replay button when events exist', async () => {
+    test('Should offer a replay, carrying the reference number, when events exist', async () => {
       const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.getOutboxEvents.mockResolvedValue([
-        {
-          aggregateVersion: 1,
-          eventType: 'SomeType',
-          timestamp: '2026-07-13T10:00:00Z'
-        }
-      ])
-      dlqClient.list.mockResolvedValue({ messages: [], approximate_count: 0 })
+      serving({ events: [anEvent] })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -122,20 +128,12 @@ describe('#outboxEventsController', () => {
       )
     })
 
-    test('Should show DLQ warning banner when DLQ is non-empty', async () => {
-      const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.getOutboxEvents.mockResolvedValue([
-        {
-          aggregateVersion: 1,
-          eventType: 'SomeType',
-          timestamp: '2026-07-13T10:00:00Z'
-        }
-      ])
-      dlqClient.list.mockResolvedValue({ messages: [], approximate_count: 3 })
+    test('Should warn how many messages sit on the dead-letter queue when it is not empty', async () => {
+      serving({ events: [anEvent], queueDepth: 3 })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
-        url: `/animals/outbox-events?referenceNumber=${referenceNumber}`
+        url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
       })
 
       expect(statusCode).toBe(statusCodes.ok)
@@ -145,20 +143,12 @@ describe('#outboxEventsController', () => {
       expect(result).toEqual(expect.stringContaining('Replay all events'))
     })
 
-    test('Should not show DLQ warning banner when DLQ is empty', async () => {
-      const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.getOutboxEvents.mockResolvedValue([
-        {
-          aggregateVersion: 1,
-          eventType: 'SomeType',
-          timestamp: '2026-07-13T10:00:00Z'
-        }
-      ])
-      dlqClient.list.mockResolvedValue({ messages: [], approximate_count: 0 })
+    test('Should give no dead-letter warning when the queue is empty', async () => {
+      serving({ events: [anEvent] })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
-        url: `/animals/outbox-events?referenceNumber=${referenceNumber}`
+        url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
       })
 
       expect(statusCode).toBe(statusCodes.ok)
@@ -167,20 +157,15 @@ describe('#outboxEventsController', () => {
       )
     })
 
-    test('Should still render events when DLQ check fails', async () => {
-      const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.getOutboxEvents.mockResolvedValue([
-        {
-          aggregateVersion: 1,
-          eventType: 'SomeType',
-          timestamp: '2026-07-13T10:00:00Z'
-        }
-      ])
-      dlqClient.list.mockRejectedValue(new Error('gateway down'))
+    test('Should still render the events when the gateway refuses the dead-letter check', async () => {
+      answerPerService({
+        outboxEvents: servesJson([anEvent]),
+        deadLetterQueue: refuses(503, 'Service Unavailable')
+      })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
-        url: `/animals/outbox-events?referenceNumber=${referenceNumber}`
+        url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
       })
 
       expect(statusCode).toBe(statusCodes.ok)
@@ -188,21 +173,25 @@ describe('#outboxEventsController', () => {
       expect(result).toEqual(expect.stringContaining('Replay all events'))
     })
 
-    test('Should not check DLQ when no events exist for reference number', async () => {
-      const referenceNumber = 'GBN-AG-26-ABSENT'
-      notificationClient.getOutboxEvents.mockResolvedValue([])
+    test('Should reach the gateway for no dead-letter check when the notification has no events', async () => {
+      serving({ events: [] })
 
       await server.inject({
         method: 'GET',
-        url: `/animals/outbox-events?referenceNumber=${referenceNumber}`
+        url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABSENT'
       })
 
-      expect(dlqClient.list).not.toHaveBeenCalled()
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: `${ANIMALS_BACKEND}/notifications/GBN-AG-26-ABSENT/outbox-events`
+        }
+      ])
     })
 
-    test('Should render empty state when referenceNumber is provided but no events exist', async () => {
+    test('Should render the empty state, naming the reference number, when the notification has no events', async () => {
       const referenceNumber = 'DRAFT.IMP.2026.unknown'
-      notificationClient.getOutboxEvents.mockResolvedValue([])
+      serving({ events: [] })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -211,16 +200,17 @@ describe('#outboxEventsController', () => {
 
       expect(statusCode).toBe(statusCodes.ok)
       expect(result).toEqual(
-        expect.stringContaining(`No outbox events found for`)
+        expect.stringContaining('No outbox events found for')
       )
       expect(result).toEqual(expect.stringContaining(referenceNumber))
       expect(result).not.toEqual(expect.stringContaining('govuk-table'))
     })
 
-    test('Should return 500 when getOutboxEvents throws', async () => {
-      notificationClient.getOutboxEvents.mockRejectedValue(
-        new Error('Backend error')
-      )
+    test('Should answer 500 when the backend refuses the events call', async () => {
+      answerPerService({
+        outboxEvents: refuses(503, 'Service Unavailable'),
+        deadLetterQueue: servesJson({ messages: [], approximate_count: 0 })
+      })
 
       const { statusCode } = await server.inject({
         method: 'GET',
@@ -230,20 +220,12 @@ describe('#outboxEventsController', () => {
       expect(statusCode).toBe(statusCodes.internalServerError)
     })
 
-    test('Should show success banner after a successful replay', async () => {
-      const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.getOutboxEvents.mockResolvedValue([
-        {
-          aggregateVersion: 1,
-          eventType: 'SomeType',
-          timestamp: '2026-07-13T10:00:00Z'
-        }
-      ])
-      dlqClient.list.mockResolvedValue({ messages: [], approximate_count: 0 })
+    test('Should confirm the replay after a replayed redirect', async () => {
+      serving({ events: [anEvent] })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
-        url: `/animals/outbox-events?referenceNumber=${referenceNumber}&replayed=1`
+        url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123&replayed=1'
       })
 
       expect(statusCode).toBe(statusCodes.ok)
@@ -252,20 +234,12 @@ describe('#outboxEventsController', () => {
       )
     })
 
-    test('Should show error banner when replay failed', async () => {
-      const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.getOutboxEvents.mockResolvedValue([
-        {
-          aggregateVersion: 1,
-          eventType: 'SomeType',
-          timestamp: '2026-07-13T10:00:00Z'
-        }
-      ])
-      dlqClient.list.mockResolvedValue({ messages: [], approximate_count: 0 })
+    test('Should show the replay failure after a replay-failed redirect', async () => {
+      serving({ events: [anEvent] })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
-        url: `/animals/outbox-events?referenceNumber=${referenceNumber}&error=replay-failed`
+        url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123&error=replay-failed'
       })
 
       expect(statusCode).toBe(statusCodes.ok)
@@ -276,50 +250,52 @@ describe('#outboxEventsController', () => {
   })
 
   describe('POST /animals/outbox-events/replay', () => {
-    test('Should redirect to outbox-events page with replayed=1 on success', async () => {
-      const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.replay.mockResolvedValue({ eventsReplayed: 2 })
-
-      const { statusCode, headers } = await server.inject({
+    const replayRequest = (payload) =>
+      server.inject({
         method: 'POST',
         url: '/animals/outbox-events/replay',
-        payload: `referenceNumber=${encodeURIComponent(referenceNumber)}`,
+        payload,
         headers: { 'content-type': 'application/x-www-form-urlencoded' }
       })
 
+    test('Should ask the backend to replay, then redirect back to the notification with the replay confirmed', async () => {
+      const referenceNumber = 'GBN-AG-26-ABC123'
+      answerPerService({ replay: servesJson({ eventsReplayed: 2 }) })
+
+      const { statusCode, headers } = await replayRequest(
+        `referenceNumber=${encodeURIComponent(referenceNumber)}`
+      )
+
+      expect(calls()).toEqual([
+        {
+          method: 'POST',
+          url: `${ANIMALS_BACKEND}/notifications/${referenceNumber}/replay`
+        }
+      ])
       expect(statusCode).toBe(REDIRECT)
       expect(headers.location).toContain('referenceNumber=')
       expect(headers.location).toContain('replayed=1')
     })
 
-    test('Should redirect with error=replay-failed when replay throws', async () => {
-      const referenceNumber = 'GBN-AG-26-ABC123'
-      notificationClient.replay.mockRejectedValue(
-        Object.assign(new Error('Backend error'), { status: 500 })
-      )
+    test('Should redirect with the replay failed when the backend refuses it', async () => {
+      answerPerService({ replay: refuses(500, 'Internal Server Error') })
 
-      const { statusCode, headers } = await server.inject({
-        method: 'POST',
-        url: '/animals/outbox-events/replay',
-        payload: `referenceNumber=${encodeURIComponent(referenceNumber)}`,
-        headers: { 'content-type': 'application/x-www-form-urlencoded' }
-      })
+      const { statusCode, headers } = await replayRequest(
+        'referenceNumber=GBN-AG-26-ABC123'
+      )
 
       expect(statusCode).toBe(REDIRECT)
       expect(headers.location).toContain('error=replay-failed')
     })
 
-    test('Should redirect with error=missing-ref when referenceNumber is absent', async () => {
-      const { statusCode, headers } = await server.inject({
-        method: 'POST',
-        url: '/animals/outbox-events/replay',
-        payload: '',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' }
-      })
+    test('Should reach the backend for no replay, and redirect with the reference missing, when none is given', async () => {
+      answerPerService({ replay: servesJson({ eventsReplayed: 0 }) })
+
+      const { statusCode, headers } = await replayRequest('')
 
       expect(statusCode).toBe(REDIRECT)
       expect(headers.location).toContain('error=missing-ref')
-      expect(notificationClient.replay).not.toHaveBeenCalled()
+      expect(calls()).toEqual([])
     })
   })
 })
