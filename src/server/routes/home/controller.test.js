@@ -31,6 +31,15 @@ describe('#homeController', () => {
     expect(statusCode).toBe(statusCodes.ok)
   })
 
+  test('Should lead to the plant notifications area, under its own journey heading', async () => {
+    const { result } = await server.inject({ method: 'GET', url: '/' })
+
+    expect(result).toEqual(expect.stringContaining('>Plants</h2>'))
+    expect(result).toEqual(
+      expect.stringContaining('href="/plants/notifications"')
+    )
+  })
+
   test('Should caption the dashboard with the service this is, and lead to every animals admin area', async () => {
     const { result } = await server.inject({ method: 'GET', url: '/' })
 

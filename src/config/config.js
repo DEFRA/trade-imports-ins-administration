@@ -347,6 +347,21 @@ export const config = convict({
     env: 'TRADE_IMPORTS_ANIMALS_ADMIN_SECRET',
     sensitive: true
   },
+  tradeImportsPlantsBackendApi: {
+    baseUrl: {
+      doc: 'Trade Imports Plants Backend API base URL',
+      format: String,
+      default: 'http://localhost:8091',
+      env: 'TRADE_IMPORTS_PLANTS_BACKEND_URL'
+    }
+  },
+  tradeImportsPlantsAdminSecret: {
+    doc: 'Secret passed to the plants backend to authenticate requests from this service',
+    format: String,
+    default: 'local-trade-imports-plants-admin-secret',
+    env: 'TRADE_IMPORTS_PLANTS_ADMIN_SECRET',
+    sensitive: true
+  },
   dynamicsGatewayApi: {
     baseUrl: {
       doc: 'Trade Imports Dynamics Gateway API base URL (DLQ list/replay/delete)',
