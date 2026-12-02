@@ -13,13 +13,15 @@ let dialogOpener = null
 
 // Shared dialog guard — wires confirm/cancel regardless of whether the table is present
 if (dialog && confirmBtn && cancelBtn && successBanner && errorBanner) {
+  const notificationsPath = dialog.dataset.notificationsPath
+
   cancelBtn.addEventListener('click', () => {
     dialog.close()
   })
 
   confirmBtn.addEventListener('click', async () => {
     try {
-      const response = await fetch('/notifications', {
+      const response = await fetch(notificationsPath, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(selectedRefs)
@@ -30,7 +32,7 @@ if (dialog && confirmBtn && cancelBtn && successBanner && errorBanner) {
         selectedRefs = []
         successBanner.hidden = false
         setTimeout(() => {
-          window.location.href = '/notifications'
+          window.location.href = notificationsPath
         }, REDIRECT_DELAY_MS)
       } else {
         dialog.close()

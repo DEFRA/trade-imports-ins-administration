@@ -7,7 +7,7 @@
 {% block content %}
   {{ appHeading({
     text: heading,
-    caption: "trade-imports-animals-admin"
+    caption: serviceName
   }) }}
 
   {% if banner %}
@@ -27,7 +27,7 @@
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-two-thirds">
 
-      <form method="get" action="/outbox-events" novalidate>
+      <form method="get" action="/animals/outbox-events" novalidate>
         {{ govukInput({
           label: { text: "Notification reference number", classes: "govuk-label--s" },
           id: "referenceNumber",
@@ -83,7 +83,7 @@
             }) }}
           {% endif %}
 
-          <form method="post" action="/outbox-events/replay">
+          <form method="post" action="/animals/outbox-events/replay">
             <input type="hidden" name="crumb" value="{{ crumb }}">
             <input type="hidden" name="referenceNumber" value="{{ referenceNumber }}">
             {{ govukButton({

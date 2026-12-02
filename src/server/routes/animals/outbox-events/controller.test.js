@@ -128,6 +128,27 @@ describe('#outboxEventsController', () => {
       )
     })
 
+    test('Should caption the page with the service this is, and submit its forms to the outbox routes under this journey', async () => {
+      serving({ events: [anEvent] })
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
+      })
+
+      expect(result).toEqual(
+        expect.stringContaining(
+          'data-testid="app-heading-caption">trade-imports-ins-administration'
+        )
+      )
+      expect(result).toEqual(
+        expect.stringContaining('action="/animals/outbox-events"')
+      )
+      expect(result).toEqual(
+        expect.stringContaining('action="/animals/outbox-events/replay"')
+      )
+    })
+
     test('Should warn how many messages sit on the dead-letter queue when it is not empty', async () => {
       serving({ events: [anEvent], queueDepth: 3 })
 

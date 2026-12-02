@@ -57,6 +57,29 @@ describe('#dlqEventsController', () => {
       expect(result).toEqual(expect.stringContaining('approximately 5'))
     })
 
+    test('Should caption the page with the service this is, and submit its form to the dead-letter route under this journey', async () => {
+      gatewayServing({
+        messages: [
+          { id: 'evt-1', message_group_id: 'group-a', body: '{"key":"a"}' }
+        ],
+        approximate_count: 1
+      })
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url: '/animals/dlq-events'
+      })
+
+      expect(result).toEqual(
+        expect.stringContaining(
+          'data-testid="app-heading-caption">trade-imports-ins-administration'
+        )
+      )
+      expect(result).toEqual(
+        expect.stringContaining('action="/animals/dlq-events"')
+      )
+    })
+
     test('Should show an error banner when the gateway refuses the list call', async () => {
       answerWith(() => refuses(503, 'Service Unavailable'))
 
