@@ -226,9 +226,9 @@ export const config = convict({
   },
   assets: {
     viteDevServer: {
-      doc: 'Serve client assets through a vite dev server rather than the built files. Vite is a dev dependency, so this must be off in any built image, whatever NODE_ENV says.',
+      doc: 'Serve client assets through a vite dev server rather than the built files. Vite is a dev dependency, so only a checkout with the dev dependencies installed can do this: `npm run dev` turns it on. Off everywhere else, so a built image that is given no configuration still serves its built assets.',
       format: Boolean,
-      default: !isProduction && !isTest,
+      default: false,
       env: 'VITE_DEV_SERVER'
     }
   },
