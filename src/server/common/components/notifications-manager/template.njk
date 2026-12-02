@@ -1,0 +1,104 @@
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/input/macro.njk" import govukInput %}
+{% from "govuk/components/pagination/macro.njk" import govukPagination %}
+
+<div id="error-banner" hidden>
+  <div class="govuk-notification-banner" role="alert"
+       aria-labelledby="error-banner-title" data-module="govuk-notification-banner">
+    <div class="govuk-notification-banner__header">
+      <h2 class="govuk-notification-banner__title" id="error-banner-title">Important</h2>
+    </div>
+    <div class="govuk-notification-banner__content">
+      <p class="govuk-body">There was a problem deleting the notifications. Please try again.</p>
+    </div>
+  </div>
+</div>
+
+<div id="success-banner" hidden>
+  <div class="govuk-notification-banner govuk-notification-banner--success" role="alert"
+       aria-labelledby="success-banner-title" data-module="govuk-notification-banner">
+    <div class="govuk-notification-banner__header">
+      <h2 class="govuk-notification-banner__title" id="success-banner-title">Success</h2>
+    </div>
+    <div class="govuk-notification-banner__content">
+      <p class="govuk-body">Notifications deleted successfully. Redirecting in 3 seconds...</p>
+    </div>
+  </div>
+</div>
+
+<div class="app-notification-manual-delete">
+  <div class="app-notification-manual-delete__input">
+    {{ govukInput({
+      label: { text: "Reference number", classes: "govuk-label--s" },
+      id: "manual-reference-input",
+      name: "manualReferenceNumber",
+      type: "text",
+      spellcheck: false,
+      classes: "govuk-!-width-full"
+    }) }}
+  </div>
+  <div class="app-notification-manual-delete__button">
+    {{ govukButton({
+      text: "Delete",
+      classes: "govuk-button--warning govuk-!-margin-bottom-0",
+      attributes: {
+        id: "manual-delete-btn",
+        "aria-label": "Delete notification by reference number"
+      }
+    }) }}
+  </div>
+</div>
+
+{% if params.referenceNumbers.length %}
+  {% if params.totalElements %}
+    <p class="govuk-body" data-testid="results-count">
+      {{ params.totalElements }} notification{% if params.totalElements != 1 %}s{% endif %}
+    </p>
+  {% endif %}
+  <table class="govuk-table">
+    <thead class="govuk-table__head">
+      <tr class="govuk-table__row">
+        <th scope="col" class="govuk-table__header">Reference number</th>
+        <th scope="col" class="govuk-table__header" aria-label="Select">
+          <input type="checkbox" id="select-all" aria-label="Select all notifications">
+        </th>
+      </tr>
+    </thead>
+    <tbody class="govuk-table__body">
+      {% for referenceNumber in params.referenceNumbers %}
+        <tr class="govuk-table__row">
+          <td class="govuk-table__cell">{{ referenceNumber }}</td>
+          <td class="govuk-table__cell">
+            <input type="checkbox" class="notification-checkbox" value="{{ referenceNumber }}" aria-label="Select notification {{ referenceNumber }}">
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p id="delete-error" class="govuk-error-message" hidden>
+    <span class="govuk-visually-hidden">Error:</span>
+    Select at least one notification to delete
+  </p>
+  {{ govukButton({
+    text: "Delete",
+    classes: "govuk-button--warning",
+    attributes: { id: "delete-btn" }
+  }) }}
+
+  {% if params.pagination %}
+    {{ govukPagination(params.pagination) }}
+  {% endif %}
+
+{% else %}
+  <p class="govuk-body">There are no notifications.</p>
+{% endif %}
+
+<dialog id="delete-dialog" aria-labelledby="dialog-title" aria-modal="true" data-notifications-path="{{ params.notificationsPath }}">
+  <h2 class="govuk-heading-m" id="dialog-title">
+    Are you sure you want to delete the following notifications?
+  </h2>
+  <ul class="govuk-list govuk-list--bullet" id="dialog-reference-list"></ul>
+  {{ govukButton({ text: "Confirm", attributes: { id: "confirm-delete-btn" } }) }}
+  {{ govukButton({ text: "Cancel", classes: "govuk-button--secondary", attributes: { id: "cancel-delete-btn", autofocus: "true" } }) }}
+</dialog>

@@ -6,12 +6,20 @@ import { health } from '../routes/health/index.js'
 import { notifications } from '../routes/animals/notifications/index.js'
 import { outboxEvents } from '../routes/animals/outbox-events/index.js'
 import { dlqEvents } from '../routes/animals/dlq-events/index.js'
+import { plantsNotifications } from '../routes/plants/notifications/index.js'
 import { signout } from '../routes/signout/index.js'
 import { serveStaticFiles } from './serve-static-files.js'
 import { config } from '#/config/config.js'
 
 const applicationRoutes = () => {
-  const routes = [home, about, notifications, outboxEvents, dlqEvents]
+  const routes = [
+    home,
+    about,
+    notifications,
+    outboxEvents,
+    dlqEvents,
+    plantsNotifications
+  ]
   return config.get('auth.enabled') ? [...routes, signout] : routes
 }
 

@@ -1,0 +1,96 @@
+import { plantsNotificationClient } from './plants-notification-client.js'
+import {
+  refuses,
+  servesJson,
+  useBackendAnswers
+} from '#/test-helpers/backend-answers.js'
+
+const PLANTS_BACKEND = 'http://localhost:8091'
+const TRACE_ID = 'trace-1'
+const OPERATOR_ID = '1234567890'
+
+describe('#plantsNotificationClient', () => {
+  const { answerWith, calls, payloadOf } = useBackendAnswers()
+
+  describe('#getAllReferenceNumbers', () => {
+    test('Should ask the plants backend for the page given, counting from zero', async () => {
+      answerWith(() => servesJson({ content: ['26-ABC123'], totalPages: 1 }))
+
+      const page = await plantsNotificationClient.getAllReferenceNumbers(
+        TRACE_ID,
+        { page: 2 }
+      )
+
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: `${PLANTS_BACKEND}/notifications/reference-numbers?page=2`
+        }
+      ])
+      expect(page).toEqual({ content: ['26-ABC123'], totalPages: 1 })
+    })
+
+    test('Should ask for the first page when none is given', async () => {
+      answerWith(() => servesJson({ content: [] }))
+
+      await plantsNotificationClient.getAllReferenceNumbers(TRACE_ID)
+
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: `${PLANTS_BACKEND}/notifications/reference-numbers?page=0`
+        }
+      ])
+    })
+
+    test('Should throw, carrying the status, when the plants backend refuses the list call', async () => {
+      answerWith(() => refuses(503, 'Service Unavailable'))
+
+      await expect(
+        plantsNotificationClient.getAllReferenceNumbers(TRACE_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to get all plant notification reference numbers',
+        status: 503,
+        statusText: 'Service Unavailable'
+      })
+    })
+  })
+
+  describe('#delete', () => {
+    test('Should send the references, the operator and the plants admin secret', async () => {
+      answerWith(() => servesJson({}))
+
+      await plantsNotificationClient.delete(
+        ['26-ABC123', '26-DEF456'],
+        TRACE_ID,
+        OPERATOR_ID
+      )
+
+      expect(calls()).toEqual([
+        { method: 'DELETE', url: `${PLANTS_BACKEND}/notifications` }
+      ])
+      expect(await payloadOf(0)).toEqual(['26-ABC123', '26-DEF456'])
+    })
+
+    test('Should reach the plants backend for no delete when no operator is known', async () => {
+      answerWith(() => servesJson({}))
+
+      await expect(
+        plantsNotificationClient.delete(['26-ABC123'], TRACE_ID, undefined)
+      ).rejects.toThrow('userId is required to delete notifications')
+      expect(calls()).toEqual([])
+    })
+
+    test('Should throw, carrying the status, when the plants backend refuses the delete', async () => {
+      answerWith(() => refuses(404, 'Not Found'))
+
+      await expect(
+        plantsNotificationClient.delete(['26-MISSING'], TRACE_ID, OPERATOR_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to delete plant notifications',
+        status: 404,
+        statusText: 'Not Found'
+      })
+    })
+  })
+})

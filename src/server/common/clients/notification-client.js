@@ -1,12 +1,13 @@
 import { config } from '#/config/config.js'
-import { createLogger } from '../helpers/logging/logger.js'
+import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const tradeImportsAnimalsBackendUrl = config.get(
   'tradeImportsAnimalsBackendApi.baseUrl'
 )
 const tracingHeader = config.get('tracing.header')
 const adminSecret = config.get('tradeImportsAnimalsAdminSecret')
-const logger = createLogger()
+const BACKEND = 'animals-backend'
+const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
 
 export const notificationClient = {
   /**
@@ -28,14 +29,11 @@ export const notificationClient = {
       }
     })
 
-    if (!response.ok) {
-      const message = 'Failed to get all notification reference numbers'
-      const error = new Error(message)
-      error.status = response.status
-      error.statusText = response.statusText
-      logger.error(`${message}: ${response.status} ${response.statusText}`)
-      throw error
-    }
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to get all notification reference numbers',
+      backend: BACKEND,
+      traceId
+    })
 
     return response.json()
   },
@@ -55,14 +53,12 @@ export const notificationClient = {
       }
     )
 
-    if (!response.ok) {
-      const message = 'Failed to get outbox events'
-      const error = new Error(message)
-      error.status = response.status
-      error.statusText = response.statusText
-      logger.error(`${message}: ${response.status} ${response.statusText}`)
-      throw error
-    }
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to get outbox events',
+      backend: BACKEND,
+      traceId,
+      referenceNumbers: [referenceNumber]
+    })
 
     return response.json()
   },
@@ -84,19 +80,17 @@ export const notificationClient = {
           'Content-Type': 'application/json',
           [tracingHeader]: traceId,
           'User-Id': userId,
-          'Trade-Imports-Animals-Admin-Secret': adminSecret
+          [ADMIN_SECRET_HEADER]: adminSecret
         }
       }
     )
 
-    if (!response.ok) {
-      const message = 'Failed to replay outbox events'
-      const error = new Error(message)
-      error.status = response.status
-      error.statusText = response.statusText
-      logger.error(`${message}: ${response.status} ${response.statusText}`)
-      throw error
-    }
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to replay outbox events',
+      backend: BACKEND,
+      traceId,
+      referenceNumbers: [referenceNumber]
+    })
 
     return response.json()
   },
@@ -117,19 +111,17 @@ export const notificationClient = {
           'Content-Type': 'application/json',
           [tracingHeader]: traceId,
           'User-Id': userId,
-          'Trade-Imports-Animals-Admin-Secret': adminSecret
+          [ADMIN_SECRET_HEADER]: adminSecret
         },
         body: JSON.stringify(referenceNumbers)
       }
     )
 
-    if (!response.ok) {
-      const message = 'Failed to delete notifications'
-      const error = new Error(message)
-      error.status = response.status
-      error.statusText = response.statusText
-      logger.error(`${message}: ${response.status} ${response.statusText}`)
-      throw error
-    }
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to delete notifications',
+      backend: BACKEND,
+      traceId,
+      referenceNumbers
+    })
   }
 }
