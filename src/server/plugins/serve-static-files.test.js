@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-import { startServer } from '#/server/common/helpers/start-server.js'
+import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 
 vi.mock('#/config/config.js', async (importOriginal) => {
@@ -14,7 +14,8 @@ describe('#serveStaticFiles', () => {
 
   describe('When secure context is disabled', () => {
     beforeEach(async () => {
-      server = await startServer()
+      server = await createServer()
+      await server.initialize()
     })
 
     afterEach(async () => {

@@ -6,7 +6,7 @@
 {% block content %}
   {{ appHeading({
     text: heading,
-    caption: "trade-imports-animals-admin"
+    caption: serviceName
   }) }}
 
   <div class="govuk-grid-row">
@@ -104,7 +104,7 @@
         <p class="govuk-body">There are no notifications.</p>
       {% endif %}
 
-      <dialog id="delete-dialog" aria-labelledby="dialog-title" aria-modal="true">
+      <dialog id="delete-dialog" aria-labelledby="dialog-title" aria-modal="true" data-notifications-path="/animals/notifications">
         <h2 class="govuk-heading-m" id="dialog-title">
           Are you sure you want to delete the following notifications?
         </h2>

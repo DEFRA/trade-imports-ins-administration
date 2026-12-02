@@ -4,7 +4,7 @@
 {% block content %}
   {{ appHeading({
     text: heading,
-    caption: "trade-imports-animals-admin"
+    caption: serviceName
   }) }}
 
   <div class="govuk-grid-row">
@@ -57,7 +57,7 @@
           </tbody>
         </table>
 
-        <form method="post" action="/dlq-events" novalidate id="dlq-action-form">
+        <form method="post" action="/animals/dlq-events" novalidate id="dlq-action-form">
           <input type="hidden" name="crumb" value="{{ crumb }}">
           <input type="hidden" name="action" id="dlq-action-input" value="">
           <div class="govuk-button-group">

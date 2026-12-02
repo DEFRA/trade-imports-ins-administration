@@ -72,6 +72,26 @@ describe('#notificationsController', () => {
       expect(result).toEqual(expect.stringContaining('id="manual-delete-btn"'))
     })
 
+    test('Should caption the page with the service this is, and tell the delete dialog the notifications route the browser deletes against', async () => {
+      backendServing(pageOf(['GBN-AG-26-ABC123']))
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url: '/animals/notifications'
+      })
+
+      expect(result).toEqual(
+        expect.stringContaining(
+          'data-testid="app-heading-caption">trade-imports-ins-administration'
+        )
+      )
+      expect(result).toEqual(
+        expect.stringContaining(
+          'data-notifications-path="/animals/notifications"'
+        )
+      )
+    })
+
     test('Should leave every control on the page enabled', async () => {
       backendServing(pageOf(['GBN-AG-26-ABC123']))
 
