@@ -3,6 +3,12 @@ import { vi } from 'vitest'
 import hapi from '@hapi/hapi'
 import { statusCodes } from '../constants/status-codes.js'
 
+vi.mock('#/config/config.js', async (importOriginal) => {
+  const { authDisabledConfig } =
+    await import('#/test-helpers/auth-disabled-config.js')
+  return authDisabledConfig(importOriginal)
+})
+
 describe('#startServer', () => {
   let createServerSpy
   let hapiServerSpy

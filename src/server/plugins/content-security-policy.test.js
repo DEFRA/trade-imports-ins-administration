@@ -1,4 +1,12 @@
+import { vi } from 'vitest'
+
 import { createServer } from '#/server/server.js'
+
+vi.mock('#/config/config.js', async (importOriginal) => {
+  const { authDisabledConfig } =
+    await import('#/test-helpers/auth-disabled-config.js')
+  return authDisabledConfig(importOriginal)
+})
 
 describe('#contentSecurityPolicy', () => {
   let server

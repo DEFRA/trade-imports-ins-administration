@@ -12,19 +12,38 @@ const manifestPath = path.join(
   '.public/.vite/manifest.json'
 )
 
-const googleTagManagerKey = config.get('googleAnalytics.googleTagManagerKey')
-if (!googleTagManagerKey && config.get('isProduction')) {
-  logger.warn('Analytics googleTagManagerKey not set')
-}
-
 let viteManifest
 
-export function context(request) {
-  if (config.get('isProduction') && !viteManifest) {
+// A vite dev server serves the client sources at their own paths and writes no
+// manifest. Anything else serves the built files, whose names carry a hash.
+const servesBuiltAssets = () => !config.get('assets.viteDevServer')
+
+const signedInUser = async (request) => {
+  const sessionId = request.auth?.credentials?.sessionId
+  const session = sessionId
+    ? await request.server.app.cache.get(sessionId)
+    : null
+
+  if (!session) {
+    return { isAuthenticated: false }
+  }
+
+  return {
+    isAuthenticated: true,
+    displayName: session.displayName || session.email || 'User',
+    email: session.email
+  }
+}
+
+export async function context(request) {
+  if (servesBuiltAssets() && !viteManifest) {
     try {
       viteManifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
     } catch (error) {
-      logger.error(`Vite ${path.basename(manifestPath)} not found`)
+      logger.error(
+        { err: error, manifestPath },
+        'Asset manifest could not be read, falling back to unhashed asset paths'
+      )
     }
   }
 
@@ -32,17 +51,17 @@ export function context(request) {
     assetPath: `${assetPath}/assets`,
     serviceName: config.get('serviceName'),
     serviceUrl: '/',
-    cookieName: config.get('cookieConsent.name'),
-    googleTagManagerKey,
+    authEnabled: config.get('auth.enabled'),
+    userSession: await signedInUser(request),
     breadcrumbs: [],
     navigation: buildNavigation(request),
     getAssetPath(asset) {
-      if (!config.get('isProduction')) {
+      if (!servesBuiltAssets()) {
         return `${assetPath}/${asset}`
       }
 
-      const viteAssetPath = viteManifest?.[asset]?.file
-      return `${assetPath}/${viteAssetPath ?? asset}`
+      const builtAsset = viteManifest?.[asset]?.file
+      return `${assetPath}/${builtAsset ?? asset}`
     }
   }
 }

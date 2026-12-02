@@ -1,5 +1,7 @@
 import path from 'path'
+import Bell from '@hapi/bell'
 import hapi from '@hapi/hapi'
+import Cookie from '@hapi/cookie'
 import Scooter from '@hapi/scooter'
 
 import { router } from './plugins/router.js'
@@ -14,10 +16,14 @@ import { getCacheEngine } from './common/helpers/session-cache/cache-engine.js'
 import { secureContext } from '@defra/hapi-secure-context'
 import { contentSecurityPolicy } from './plugins/content-security-policy.js'
 import { metrics } from '@defra/cdp-metrics'
-import { cookieConsent } from '#/server/plugins/cookie-consent.js'
-import { csrf } from '#/server/plugins/csrf.js'
+import { csrf } from './plugins/csrf.js'
+import { authPlugin } from './plugins/auth.js'
+import { authRoutes } from './routes/auth/index.js'
+import { setupProxy } from './common/helpers/proxy/setup-proxy.js'
 
 export async function createServer() {
+  setupProxy()
+  const authEnabled = config.get('auth.enabled')
   const server = hapi.server({
     host: config.get('host'),
     port: config.get('port'),
@@ -65,9 +71,17 @@ export async function createServer() {
     nunjucksConfig,
     Scooter,
     csrf,
-    cookieConsent,
-    router // Register all the controllers/routes defined in src/server/router.js
+    Cookie,
+    Bell,
+    ...(authEnabled ? [authPlugin, authRoutes] : []),
+    router
   ])
+
+  server.app.cache = server.cache({
+    segment: 'auth-sessions',
+    cache: config.get('session.cache.name'),
+    expiresIn: config.get('session.cache.ttl')
+  })
 
   server.ext('onPreResponse', catchAll)
 

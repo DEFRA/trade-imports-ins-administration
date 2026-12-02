@@ -4,6 +4,12 @@ import { catchAll } from './errors.js'
 import { createServer } from '../../server.js'
 import { statusCodes } from '../constants/status-codes.js'
 
+vi.mock('#/config/config.js', async (importOriginal) => {
+  const { authDisabledConfig } =
+    await import('#/test-helpers/auth-disabled-config.js')
+  return authDisabledConfig(importOriginal)
+})
+
 describe('#errors', () => {
   let server
 
@@ -23,7 +29,9 @@ describe('#errors', () => {
     })
 
     expect(result).toEqual(
-      expect.stringContaining('Page not found | trade-imports-ins-administration')
+      expect.stringContaining(
+        'Page not found | trade-imports-ins-administration'
+      )
     )
     expect(statusCode).toBe(statusCodes.notFound)
   })

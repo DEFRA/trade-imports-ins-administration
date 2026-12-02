@@ -45,14 +45,14 @@ describe('context and cache', () => {
         contextImport = await import('./context.js')
       })
 
-      beforeEach(() => {
+      beforeEach(async () => {
         // Return JSON string
         mockReadFileSync.mockReturnValue(`{
         "application.js": "javascripts/application.js",
         "stylesheets/application.scss": "stylesheets/application.css"
       }`)
 
-        contextResult = contextImport.context(mockRequest)
+        contextResult = await contextImport.context(mockRequest)
       })
 
       test('Should provide expected context', () => {
@@ -94,6 +94,49 @@ describe('context and cache', () => {
       })
     })
 
+    describe('The signed-in operator', () => {
+      let contextImport
+
+      beforeAll(async () => {
+        contextImport = await import('./context.js')
+      })
+
+      const requestWithSession = (session) => ({
+        path: '/',
+        auth: { credentials: { sessionId: 'session-1' } },
+        server: { app: { cache: { get: async () => session } } }
+      })
+
+      test('Should name the operator from their session', async () => {
+        const { userSession } = await contextImport.context(
+          requestWithSession({
+            displayName: 'Ada Lovelace',
+            email: 'ada@example.gov.uk'
+          })
+        )
+
+        expect(userSession).toEqual({
+          isAuthenticated: true,
+          displayName: 'Ada Lovelace',
+          email: 'ada@example.gov.uk'
+        })
+      })
+
+      test('Should fall back to the operator email when their session holds no name', async () => {
+        const { userSession } = await contextImport.context(
+          requestWithSession({ email: 'ada@example.gov.uk' })
+        )
+
+        expect(userSession.displayName).toBe('ada@example.gov.uk')
+      })
+
+      test('Should report nobody signed in when the request carries no session', async () => {
+        const { userSession } = await contextImport.context({ path: '/' })
+
+        expect(userSession).toEqual({ isAuthenticated: false })
+      })
+    })
+
     describe('When Vite manifest file read fails', () => {
       let contextImport
 
@@ -101,15 +144,19 @@ describe('context and cache', () => {
         contextImport = await import('./context.js')
       })
 
-      beforeEach(() => {
+      beforeEach(async () => {
         mockReadFileSync.mockReturnValue(new Error('File not found'))
 
-        contextImport.context(mockRequest)
+        await contextImport.context(mockRequest)
       })
 
-      test('Should log that the Vite Manifest file is not available', () => {
+      test('Should log the read failure with its cause and the path it tried', () => {
         expect(mockLoggerError).toHaveBeenCalledWith(
-          'Vite manifest.json not found'
+          expect.objectContaining({
+            err: expect.any(SyntaxError),
+            manifestPath: expect.stringContaining('manifest.json')
+          }),
+          'Asset manifest could not be read, falling back to unhashed asset paths'
         )
       })
     })
@@ -126,14 +173,14 @@ describe('context and cache', () => {
         contextImport = await import('./context.js')
       })
 
-      beforeEach(() => {
+      beforeEach(async () => {
         // Return JSON string
         mockReadFileSync.mockReturnValue(`{
         "application.js": "javascripts/application.js",
         "stylesheets/application.scss": "stylesheets/application.css"
       }`)
 
-        contextResult = contextImport.context(mockRequest)
+        contextResult = await contextImport.context(mockRequest)
       })
 
       test('Should read file', () => {
