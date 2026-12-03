@@ -1,6 +1,7 @@
 import {
   plantsNotificationsController,
-  deletePlantsNotificationsController
+  deletePlantsNotificationsController,
+  deleteAllPlantsNotificationsController
 } from './controller.js'
 
 /**
@@ -21,6 +22,11 @@ export const plantsNotifications = {
           method: 'DELETE',
           path: '/plants/notifications',
           ...deletePlantsNotificationsController
+        },
+        {
+          method: 'DELETE',
+          path: '/plants/notifications/all',
+          ...deleteAllPlantsNotificationsController
         }
       ])
     }

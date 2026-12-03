@@ -58,6 +58,21 @@ describe('#plantsNotificationsController', () => {
       expect(result).toEqual(expect.stringContaining('id="delete-dialog"'))
     })
 
+    test('Should offer the delete-all control, gated behind a typed confirmation, when there are plant notifications', async () => {
+      backendServing(pageOf(['26-ABC123']))
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url: '/plants/notifications'
+      })
+
+      expect(result).toEqual(expect.stringContaining('id="delete-all-btn"'))
+      expect(result).toEqual(expect.stringContaining('id="delete-all-dialog"'))
+      expect(result).toEqual(
+        expect.stringContaining('Type DELETEALL to confirm')
+      )
+    })
+
     test('Should tell the delete dialog the plants notifications route the browser deletes against', async () => {
       backendServing(pageOf(['26-ABC123']))
 
@@ -125,6 +140,17 @@ describe('#plantsNotificationsController', () => {
       expect(result).toEqual(expect.stringContaining('id="manual-delete-btn"'))
     })
 
+    test('Should not offer the delete-all control when there are no plant notifications', async () => {
+      backendServing(pageOf([], { totalPages: 0 }))
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url: '/plants/notifications'
+      })
+
+      expect(result).not.toEqual(expect.stringContaining('id="delete-all-btn"'))
+    })
+
     test('Should answer 500 when the plants backend refuses the list call', async () => {
       answerWith(() => refuses(503, 'Service Unavailable'))
 
@@ -181,6 +207,46 @@ describe('#plantsNotificationsController', () => {
         method: 'DELETE',
         url: '/plants/notifications',
         payload: ['26-MISSING']
+      })
+
+      expect(statusCode).toBe(statusCodes.internalServerError)
+    })
+  })
+
+  describe('DELETE /plants/notifications/all', () => {
+    test('Should ask the plants backend to clear every notification, and answer with how many went', async () => {
+      answerWith(() => servesJson({ notificationsDeleted: 4231 }))
+
+      const { statusCode, result } = await server.inject({
+        method: 'DELETE',
+        url: '/plants/notifications/all'
+      })
+
+      expect(statusCode).toBe(statusCodes.ok)
+      expect(result).toEqual({ notificationsDeleted: 4231 })
+      expect(calls()).toEqual([
+        { method: 'DELETE', url: `${PLANTS_BACKEND}/notifications/all` }
+      ])
+    })
+
+    test('Should answer with zero when the plants backend had nothing to clear', async () => {
+      answerWith(() => servesJson({ notificationsDeleted: 0 }))
+
+      const { statusCode, result } = await server.inject({
+        method: 'DELETE',
+        url: '/plants/notifications/all'
+      })
+
+      expect(statusCode).toBe(statusCodes.ok)
+      expect(result).toEqual({ notificationsDeleted: 0 })
+    })
+
+    test('Should answer 500 when the plants backend refuses the clear', async () => {
+      answerWith(() => refuses(401, 'Unauthorized'))
+
+      const { statusCode } = await server.inject({
+        method: 'DELETE',
+        url: '/plants/notifications/all'
       })
 
       expect(statusCode).toBe(statusCodes.internalServerError)

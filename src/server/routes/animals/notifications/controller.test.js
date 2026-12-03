@@ -215,6 +215,22 @@ describe('#notificationsController', () => {
       expect(result).toEqual(expect.stringContaining('id="delete-dialog"'))
       expect(result).toEqual(expect.stringContaining('id="success-banner"'))
       expect(result).toEqual(expect.stringContaining('id="error-banner"'))
+      expect(result).not.toEqual(expect.stringContaining('id="delete-all-btn"'))
+    })
+
+    test('Should offer the delete-all control, gated behind a typed confirmation, when there are notifications', async () => {
+      backendServing(pageOf(['GBN-AG-26-ABC123']))
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url: '/animals/notifications'
+      })
+
+      expect(result).toEqual(expect.stringContaining('id="delete-all-btn"'))
+      expect(result).toEqual(expect.stringContaining('id="delete-all-dialog"'))
+      expect(result).toEqual(
+        expect.stringContaining('Type DELETEALL to confirm')
+      )
     })
 
     test('Should answer 500 when the backend refuses the list call', async () => {
@@ -280,6 +296,46 @@ describe('#notificationsController', () => {
         url: '/animals/notifications',
         headers: { 'Content-Type': 'application/json' },
         payload: JSON.stringify(['GBN-AG-26-ABC123'])
+      })
+
+      expect(statusCode).toBe(statusCodes.internalServerError)
+    })
+  })
+
+  describe('DELETE /animals/notifications/all', () => {
+    test('Should ask the backend to clear every notification, and answer with how many went', async () => {
+      answerWith(() => servesJson({ notificationsDeleted: 4231 }))
+
+      const { statusCode, result } = await server.inject({
+        method: 'DELETE',
+        url: '/animals/notifications/all'
+      })
+
+      expect(statusCode).toBe(statusCodes.ok)
+      expect(result).toEqual({ notificationsDeleted: 4231 })
+      expect(calls()).toEqual([
+        { method: 'DELETE', url: `${NOTIFICATIONS_URL}/all` }
+      ])
+    })
+
+    test('Should answer with zero when the backend had nothing to clear', async () => {
+      answerWith(() => servesJson({ notificationsDeleted: 0 }))
+
+      const { statusCode, result } = await server.inject({
+        method: 'DELETE',
+        url: '/animals/notifications/all'
+      })
+
+      expect(statusCode).toBe(statusCodes.ok)
+      expect(result).toEqual({ notificationsDeleted: 0 })
+    })
+
+    test('Should answer 500 when the backend refuses the clear', async () => {
+      answerWith(() => refuses(401, 'Unauthorized'))
+
+      const { statusCode } = await server.inject({
+        method: 'DELETE',
+        url: '/animals/notifications/all'
       })
 
       expect(statusCode).toBe(statusCodes.internalServerError)

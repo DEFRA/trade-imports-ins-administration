@@ -74,3 +74,20 @@ export const deletePlantsNotificationsController = {
     return h.response().code(statusCodes.noContent)
   }
 }
+
+export const deleteAllPlantsNotificationsController = {
+  async handler(request, h) {
+    const traceId = getTraceId() ?? 'test-trace-id'
+    const { notificationsDeleted } = await plantsNotificationClient.deleteAll(
+      traceId,
+      await operatorIdOf(request)
+    )
+
+    request.logger.info(
+      { notificationsDeleted },
+      'Deleted every plant notification'
+    )
+
+    return h.response({ notificationsDeleted }).code(statusCodes.ok)
+  }
+}
