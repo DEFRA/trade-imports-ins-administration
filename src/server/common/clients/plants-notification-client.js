@@ -59,5 +59,33 @@ export const plantsNotificationClient = {
       traceId,
       referenceNumbers
     })
+  },
+
+  /**
+   * Deletes every notification from the backend, returning how many went
+   * (DeleteAllResponse: { notificationsDeleted })
+   */
+  async deleteAll(traceId, userId) {
+    if (!userId) {
+      throw new Error('userId is required to delete notifications')
+    }
+
+    const response = await fetch(`${plantsBackendUrl}/notifications/all`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        [tracingHeader]: traceId,
+        'User-Id': userId,
+        [ADMIN_SECRET_HEADER]: adminSecret
+      }
+    })
+
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to delete all plant notifications',
+      backend: BACKEND,
+      traceId
+    })
+
+    return response.json()
   }
 }

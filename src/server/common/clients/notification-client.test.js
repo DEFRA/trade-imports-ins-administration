@@ -33,7 +33,6 @@ vi.mock('../../../config/config.js', () => ({
 
 describe('#notificationClient', () => {
   const traceId = 'trace-123'
-  const mockRequest = { session: {} }
   let originalFetch
 
   beforeEach(() => {
@@ -64,10 +63,7 @@ describe('#notificationClient', () => {
           json: vi.fn().mockResolvedValue(responseBody)
         })
 
-        const result = await notificationClient.getAllReferenceNumbers(
-          mockRequest,
-          traceId
-        )
+        const result = await notificationClient.getAllReferenceNumbers(traceId)
 
         expect(fetch).toHaveBeenCalledTimes(1)
         expect(fetch).toHaveBeenCalledWith(
@@ -100,7 +96,6 @@ describe('#notificationClient', () => {
         })
 
         const result = await notificationClient.getAllReferenceNumbers(
-          mockRequest,
           traceId,
           { page: 2 }
         )
@@ -128,7 +123,7 @@ describe('#notificationClient', () => {
         })
 
         await expect(
-          notificationClient.getAllReferenceNumbers(mockRequest, traceId)
+          notificationClient.getAllReferenceNumbers(traceId)
         ).rejects.toMatchObject({
           message: 'Failed to get all notification reference numbers',
           status: 500,
@@ -192,6 +187,66 @@ describe('#notificationClient', () => {
           message: 'Failed to delete notifications',
           status: 500,
           statusText: 'Internal Server Error'
+        })
+
+        expect(mockLoggerError).toHaveBeenCalledTimes(1)
+      })
+    })
+  })
+
+  describe('deleteAll', () => {
+    const userId = 'user-abc-123'
+
+    describe('When deleteAll is called successfully', () => {
+      test('Should send DELETE request to /notifications/all and return how many went', async () => {
+        fetch.mockResolvedValueOnce({
+          ok: true,
+          json: vi.fn().mockResolvedValue({ notificationsDeleted: 4231 })
+        })
+
+        const result = await notificationClient.deleteAll(traceId, userId)
+
+        expect(fetch).toHaveBeenCalledTimes(1)
+        expect(fetch).toHaveBeenCalledWith(
+          'http://mock-backend/notifications/all',
+          {
+            method: 'DELETE',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-trace-id': traceId,
+              'User-Id': userId,
+              'Trade-Imports-Animals-Admin-Secret': 'test-admin-secret'
+            }
+          }
+        )
+        expect(result).toEqual({ notificationsDeleted: 4231 })
+      })
+    })
+
+    describe('When userId is not provided', () => {
+      test('Should reject with userId is required error', async () => {
+        await expect(notificationClient.deleteAll(traceId)).rejects.toThrow(
+          'userId is required to delete notifications'
+        )
+
+        expect(fetch).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('When deleteAll request fails', () => {
+      test('Should throw an error carrying the status', async () => {
+        fetch.mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          statusText: 'Unauthorized'
+        })
+
+        await expect(
+          notificationClient.deleteAll(traceId, userId)
+        ).rejects.toMatchObject({
+          message: 'Failed to delete all notifications',
+          status: 401,
+          statusText: 'Unauthorized'
         })
 
         expect(mockLoggerError).toHaveBeenCalledTimes(1)

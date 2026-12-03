@@ -93,4 +93,63 @@ describe('#plantsNotificationClient', () => {
       })
     })
   })
+
+  describe('#deleteAll', () => {
+    test('Should ask the plants backend to clear every notification, and return how many went', async () => {
+      answerWith(() => servesJson({ notificationsDeleted: 4231 }))
+
+      const cleared = await plantsNotificationClient.deleteAll(
+        TRACE_ID,
+        OPERATOR_ID
+      )
+
+      expect(calls()).toEqual([
+        { method: 'DELETE', url: `${PLANTS_BACKEND}/notifications/all` }
+      ])
+      expect(cleared).toEqual({ notificationsDeleted: 4231 })
+    })
+
+    test('Should send the operator and the plants admin secret', async () => {
+      const headersSeen = []
+      answerWith((request) => {
+        headersSeen.push({
+          operator: request.headers.get('User-Id'),
+          secret: request.headers.get('Trade-Imports-Plants-Admin-Secret'),
+          trace: request.headers.get('x-cdp-request-id')
+        })
+        return servesJson({ notificationsDeleted: 1 })
+      })
+
+      await plantsNotificationClient.deleteAll(TRACE_ID, OPERATOR_ID)
+
+      expect(headersSeen).toEqual([
+        {
+          operator: OPERATOR_ID,
+          secret: 'local-trade-imports-plants-admin-secret',
+          trace: TRACE_ID
+        }
+      ])
+    })
+
+    test('Should reach the plants backend for no clear when no operator is known', async () => {
+      answerWith(() => servesJson({ notificationsDeleted: 1 }))
+
+      await expect(
+        plantsNotificationClient.deleteAll(TRACE_ID, undefined)
+      ).rejects.toThrow('userId is required to delete notifications')
+      expect(calls()).toEqual([])
+    })
+
+    test('Should throw, carrying the status, when the plants backend refuses the clear', async () => {
+      answerWith(() => refuses(401, 'Unauthorized'))
+
+      await expect(
+        plantsNotificationClient.deleteAll(TRACE_ID, OPERATOR_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to delete all plant notifications',
+        status: 401,
+        statusText: 'Unauthorized'
+      })
+    })
+  })
 })

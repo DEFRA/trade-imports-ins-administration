@@ -21,10 +21,21 @@
       <h2 class="govuk-notification-banner__title" id="success-banner-title">Success</h2>
     </div>
     <div class="govuk-notification-banner__content">
-      <p class="govuk-body">Notifications deleted successfully. Redirecting in 3 seconds...</p>
+      <p class="govuk-body" id="success-banner-message">Notifications deleted successfully. Redirecting in 3 seconds...</p>
     </div>
   </div>
 </div>
+
+{% if params.totalElements %}
+  {{ govukButton({
+    text: "Delete all notifications",
+    classes: "govuk-button--warning",
+    attributes: {
+      id: "delete-all-btn",
+      "aria-label": "Delete all notifications"
+    }
+  }) }}
+{% endif %}
 
 <div class="app-notification-manual-delete">
   <div class="app-notification-manual-delete__input">
@@ -101,4 +112,26 @@
   <ul class="govuk-list govuk-list--bullet" id="dialog-reference-list"></ul>
   {{ govukButton({ text: "Confirm", attributes: { id: "confirm-delete-btn" } }) }}
   {{ govukButton({ text: "Cancel", classes: "govuk-button--secondary", attributes: { id: "cancel-delete-btn", autofocus: "true" } }) }}
+</dialog>
+
+<dialog id="delete-all-dialog" aria-labelledby="delete-all-dialog-title" aria-modal="true">
+  <h2 class="govuk-heading-m" id="delete-all-dialog-title">
+    Are you sure you want to delete every notification?
+  </h2>
+  <p class="govuk-body">This cannot be undone.</p>
+  {{ govukInput({
+    label: { text: "Type DELETEALL to confirm", classes: "govuk-label--s" },
+    id: "delete-all-confirmation-input",
+    name: "deleteAllConfirmation",
+    type: "text",
+    spellcheck: false,
+    autocomplete: "off",
+    classes: "govuk-!-width-one-half"
+  }) }}
+  {{ govukButton({
+    text: "Confirm",
+    classes: "govuk-button--warning",
+    attributes: { id: "confirm-delete-all-btn" }
+  }) }}
+  {{ govukButton({ text: "Cancel", classes: "govuk-button--secondary", attributes: { id: "cancel-delete-all-btn", autofocus: "true" } }) }}
 </dialog>

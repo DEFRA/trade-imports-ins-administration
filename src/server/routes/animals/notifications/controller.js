@@ -16,11 +16,9 @@ export const notificationsController = {
     const traceId = getTraceId() ?? ''
     const pageZeroBased = requestedPageNumber(request.query) - 1
 
-    const response = await notificationClient.getAllReferenceNumbers(
-      request,
-      traceId,
-      { page: pageZeroBased }
-    )
+    const response = await notificationClient.getAllReferenceNumbers(traceId, {
+      page: pageZeroBased
+    })
 
     const referenceNumbers = response?.content ?? []
     const totalElements = response?.totalElements ?? 0
@@ -70,5 +68,22 @@ export const deleteNotificationsController = {
     )
 
     return h.response().code(statusCodes.noContent)
+  }
+}
+
+export const deleteAllNotificationsController = {
+  async handler(request, h) {
+    const traceId = getTraceId() ?? 'test-trace-id'
+    const { notificationsDeleted } = await notificationClient.deleteAll(
+      traceId,
+      await operatorIdOf(request)
+    )
+
+    request.logger.info(
+      { notificationsDeleted },
+      'Deleted every animal notification'
+    )
+
+    return h.response({ notificationsDeleted }).code(statusCodes.ok)
   }
 }

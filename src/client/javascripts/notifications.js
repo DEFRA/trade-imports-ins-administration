@@ -125,3 +125,83 @@ if (manualInput && manualDeleteBtn && dialog && referenceList && errorBanner) {
     dialog.showModal()
   })
 }
+
+// Delete-all guard — only active when the page has notifications to delete
+const deleteAllBtn = document.getElementById('delete-all-btn')
+const deleteAllDialog = document.getElementById('delete-all-dialog')
+const deleteAllInput = document.getElementById('delete-all-confirmation-input')
+const confirmDeleteAllBtn = document.getElementById('confirm-delete-all-btn')
+const cancelDeleteAllBtn = document.getElementById('cancel-delete-all-btn')
+const successBannerMessage = document.getElementById('success-banner-message')
+const DELETE_ALL_CONFIRMATION = 'DELETEALL'
+
+if (
+  deleteAllBtn &&
+  deleteAllDialog &&
+  deleteAllInput &&
+  confirmDeleteAllBtn &&
+  cancelDeleteAllBtn &&
+  successBanner &&
+  successBannerMessage &&
+  errorBanner &&
+  dialog
+) {
+  const notificationsPath = dialog.dataset.notificationsPath
+  let deleteAllOpener = null
+
+  const closeDeleteAllDialog = () => {
+    deleteAllDialog.close()
+    deleteAllInput.value = ''
+    confirmDeleteAllBtn.disabled = true
+  }
+
+  deleteAllBtn.addEventListener('click', () => {
+    deleteAllInput.value = ''
+    confirmDeleteAllBtn.disabled = true
+    errorBanner.hidden = true
+    deleteAllOpener = deleteAllBtn
+    deleteAllDialog.showModal()
+  })
+
+  deleteAllInput.addEventListener('input', () => {
+    confirmDeleteAllBtn.disabled =
+      deleteAllInput.value.trim() !== DELETE_ALL_CONFIRMATION
+  })
+
+  cancelDeleteAllBtn.addEventListener('click', closeDeleteAllDialog)
+
+  confirmDeleteAllBtn.addEventListener('click', async () => {
+    try {
+      const response = await fetch(`${notificationsPath}/all`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' }
+      })
+
+      if (!response.ok) {
+        closeDeleteAllDialog()
+        successBanner.hidden = true
+        errorBanner.hidden = false
+        return
+      }
+
+      const { notificationsDeleted } = await response.json()
+      closeDeleteAllDialog()
+      successBannerMessage.textContent = `${notificationsDeleted} notifications deleted. Redirecting in 3 seconds...`
+      successBanner.hidden = false
+      setTimeout(() => {
+        window.location.href = notificationsPath
+      }, REDIRECT_DELAY_MS)
+    } catch {
+      closeDeleteAllDialog()
+      successBanner.hidden = true
+      errorBanner.hidden = false
+    }
+  })
+
+  deleteAllDialog.addEventListener('close', () => {
+    if (deleteAllOpener) {
+      deleteAllOpener.focus()
+      deleteAllOpener = null
+    }
+  })
+}

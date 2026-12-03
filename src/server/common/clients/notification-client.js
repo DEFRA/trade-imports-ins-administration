@@ -15,7 +15,7 @@ export const notificationClient = {
    * (ReferenceNumberPageResponse: { content, page, size, numberOfElements,
    * totalElements, totalPages }). `page` is 0-based to match the backend.
    */
-  async getAllReferenceNumbers(_request, traceId, { page = 0 } = {}) {
+  async getAllReferenceNumbers(traceId, { page = 0 } = {}) {
     const url = new URL(
       `${tradeImportsAnimalsBackendUrl}/notifications/reference-numbers`
     )
@@ -123,5 +123,36 @@ export const notificationClient = {
       traceId,
       referenceNumbers
     })
+  },
+
+  /**
+   * Deletes every notification from the backend, returning how many went
+   * (DeleteAllResponse: { notificationsDeleted })
+   */
+  async deleteAll(traceId, userId) {
+    if (!userId) {
+      throw new Error('userId is required to delete notifications')
+    }
+
+    const response = await fetch(
+      `${tradeImportsAnimalsBackendUrl}/notifications/all`,
+      {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          [tracingHeader]: traceId,
+          'User-Id': userId,
+          [ADMIN_SECRET_HEADER]: adminSecret
+        }
+      }
+    )
+
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to delete all notifications',
+      backend: BACKEND,
+      traceId
+    })
+
+    return response.json()
   }
 }
