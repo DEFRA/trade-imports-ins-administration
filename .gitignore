@@ -2,11 +2,11 @@
 .npm/
 .vscode
 .idea
-.public
+.public/
 node_modules
 npm-debug.log
-coverage
-.cache
+coverage/
+.cache/
 .envrc
 tsconfig.tsbuildinfo
 .env
