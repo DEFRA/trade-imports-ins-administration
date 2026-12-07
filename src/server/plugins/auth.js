@@ -4,6 +4,7 @@ import { getOidcConfigWithRetry } from '#/auth/get-oidc-config-with-retry.js'
 import { refreshTokens } from '#/auth/refresh-tokens.js'
 import { safeRedirectPath } from '#/auth/safe-redirect-path.js'
 import { config } from '#/config/config.js'
+import { userFields } from '#/server/common/helpers/logging/log-fields.js'
 
 const CLOCK_SKEW_TOLERANCE_SECONDS = 60
 
@@ -44,8 +45,6 @@ function getBellOptions(oidcConfig) {
     clientSecret: config.get('defraId.clientSecret'),
     password: config.get('session.cookie.password'),
     isSecure: config.get('isProduction'),
-    // Strict can stop the nonce cookie reaching the OIDC callback, which is a
-    // top-level navigation, leaving Bell with isAuthenticated: false.
     isSameSite: config.get('session.cookie.sameSite'),
     location: function (request) {
       if (request.query.redirect) {
@@ -101,7 +100,7 @@ function getCookieOptions() {
           return { isValid: false }
         }
         request.logger.info(
-          { err: error, crn: userSession.crn },
+          { err: error, ...userFields({ userId: userSession.crn }) },
           'Sign-in token has expired, refreshing it'
         )
         const { access_token: token, refresh_token: refreshToken } =

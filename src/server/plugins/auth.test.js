@@ -6,7 +6,11 @@ import { describe, expect, test, vi, beforeEach, afterEach } from 'vitest'
 import { authPlugin, getBellOptions, getCookieOptions } from './auth.js'
 import { config } from '#/config/config.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
-import { restoreConfigAfterEach } from '#/test-helpers/restore-config-after-each.js'
+import {
+  ECS_PLATFORM_FIELDS,
+  recordingLogger
+} from '#/test-helpers/ecs-log-lines.js'
+import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 
 const wreckGetMock = vi.hoisted(() => vi.fn())
 const wreckPostMock = vi.hoisted(() => vi.fn())
@@ -35,14 +39,12 @@ const sessionIdInCache = 'session-1'
 
 const buildRequestWithCachedSession = (userSession) => {
   const sessions = new Map(userSession ? [[sessionIdInCache, userSession]] : [])
-  const infoLines = []
+  const logger = recordingLogger()
   return {
     sessions,
-    infoLines,
+    logger,
     request: {
-      logger: {
-        info: (fields, message) => infoLines.push({ fields, message })
-      },
+      logger,
       server: {
         app: {
           cache: {
@@ -85,7 +87,7 @@ describe('auth plugin', () => {
     token_endpoint: 'https://idp.example.com/token'
   }
 
-  restoreConfigAfterEach(Object.keys(configValues))
+  restoreConfigAfter(Object.keys(configValues))
 
   beforeEach(() => {
     vi.resetAllMocks()
@@ -309,9 +311,10 @@ describe('auth plugin', () => {
     })
 
     test('validate refreshes tokens, and logs the refresh once, when verification fails and refreshTokens enabled', async () => {
-      const { request, sessions, infoLines } = buildRequestWithCachedSession({
+      const { request, sessions, logger } = buildRequestWithCachedSession({
         token: expiredToken,
-        refreshToken: 'old-refresh'
+        refreshToken: 'old-refresh',
+        crn: 'CRN123'
       })
       wreckPostMock.mockResolvedValue({
         payload: {
@@ -321,7 +324,8 @@ describe('auth plugin', () => {
       })
       const refreshed = {
         token: 'new-access-token',
-        refreshToken: 'new-refresh-token'
+        refreshToken: 'new-refresh-token',
+        crn: 'CRN123'
       }
 
       const res = await getCookieOptions().validate(request, {
@@ -338,8 +342,18 @@ describe('auth plugin', () => {
       )
       expect(sessions.get(sessionIdInCache)).toEqual(refreshed)
       expect(res).toEqual({ isValid: true, credentials: refreshed })
-      expect(infoLines.map(({ message }) => message)).toEqual([
-        'Sign-in token has expired, refreshing it'
+      expect(logger.entries).toEqual([
+        {
+          ...ECS_PLATFORM_FIELDS,
+          'log.level': 'info',
+          message: 'Sign-in token has expired, refreshing it',
+          user: { id: 'CRN123' },
+          error: {
+            type: expect.any(String),
+            message: expect.any(String),
+            stack_trace: expect.any(String)
+          }
+        }
       ])
     })
 

@@ -1,26 +1,21 @@
 import { config } from '#/config/config.js'
-import { createLogger } from '../helpers/logging/logger.js'
+import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const dynamicsGatewayUrl = config.get('dynamicsGatewayApi.baseUrl')
 const tracingHeader = config.get('tracing.header')
 const adminSecret = config.get('tradeImportsAnimalsAdminSecret')
 const adminSecretHeader = 'Trade-Imports-Animals-Admin-Secret'
-const logger = createLogger()
 
+const BACKEND = 'dynamics-gateway'
 const DLQ_PATH = '/dlq/notifications'
-
-function failed(message, response) {
-  const error = new Error(message)
-  error.status = response.status
-  error.statusText = response.statusText
-  logger.error(`${message}: ${response.status} ${response.statusText}`)
-  return error
-}
 
 export const dlqClient = {
   /**
-   * List a page of DLQ messages (and the queue's approximate depth) from the
-   * dynamics gateway. Read-only — no admin secret required.
+   * @param {string} traceId - sent to the gateway as the trace header
+   * @param {{limit?: number}} [options]
+   * @returns {Promise<object>} the page of DLQ messages and the queue's
+   *   approximate depth
+   * @throws {Error} carrying the gateway's status when it refuses
    */
   async list(traceId, { limit = 10 } = {}) {
     const url = new URL(`${dynamicsGatewayUrl}${DLQ_PATH}`)
@@ -34,17 +29,18 @@ export const dlqClient = {
       }
     })
 
-    if (!response.ok) {
-      throw failed('Failed to list DLQ messages', response)
-    }
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to list DLQ messages',
+      backend: BACKEND
+    })
 
     return response.json()
   },
 
   /**
-   * Move every DLQ message back onto the source queue via the gateway's native
-   * SQS StartMessageMoveTask. Asynchronous — the gateway only starts the move.
-   * Guarded by the admin secret.
+   * @param {string} traceId - sent to the gateway as the trace header
+   * @returns {Promise<void>} resolves once the gateway has accepted the request
+   * @throws {Error} carrying the gateway's status when it refuses
    */
   async replayAll(traceId) {
     const response = await fetch(
@@ -59,14 +55,16 @@ export const dlqClient = {
       }
     )
 
-    if (!response.ok) {
-      throw failed('Failed to start DLQ replay-all', response)
-    }
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to start DLQ replay-all',
+      backend: BACKEND
+    })
   },
 
   /**
-   * Wipe the DLQ via the gateway's native SQS PurgeQueue. Asynchronous — can
-   * take up to 60 seconds to fully complete. Guarded by the admin secret.
+   * @param {string} traceId - sent to the gateway as the trace header
+   * @returns {Promise<void>} resolves once the gateway has accepted the request
+   * @throws {Error} carrying the gateway's status when it refuses
    */
   async deleteAll(traceId) {
     const response = await fetch(
@@ -81,8 +79,9 @@ export const dlqClient = {
       }
     )
 
-    if (!response.ok) {
-      throw failed('Failed to start DLQ delete-all', response)
-    }
+    logAndThrowWhenRefused(response, {
+      doing: 'Failed to start DLQ delete-all',
+      backend: BACKEND
+    })
   }
 }

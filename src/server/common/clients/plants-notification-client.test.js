@@ -5,12 +5,18 @@ import {
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
 
+import {
+  ECS_PLATFORM_FIELDS,
+  recordEcsLogLines
+} from '#/test-helpers/ecs-log-lines.js'
+
 const PLANTS_BACKEND = 'http://localhost:8091'
 const TRACE_ID = 'trace-1'
 const OPERATOR_ID = '1234567890'
 
 describe('#plantsNotificationClient', () => {
   const { answerWith, calls, payloadOf } = useBackendAnswers()
+  const ecsLog = recordEcsLogLines()
 
   describe('#getAllReferenceNumbers', () => {
     test('Should ask the plants backend for the page given, counting from zero', async () => {
@@ -140,7 +146,7 @@ describe('#plantsNotificationClient', () => {
       expect(calls()).toEqual([])
     })
 
-    test('Should throw, carrying the status, when the plants backend refuses the clear', async () => {
+    test('Should throw, carrying the status, and log one warn line when the plants backend refuses the clear', async () => {
       answerWith(() => refuses(401, 'Unauthorized'))
 
       await expect(
@@ -150,6 +156,16 @@ describe('#plantsNotificationClient', () => {
         status: 401,
         statusText: 'Unauthorized'
       })
+
+      expect(ecsLog.lines()).toEqual([
+        {
+          ...ECS_PLATFORM_FIELDS,
+          'log.level': 'warn',
+          message: 'Failed to delete all plant notifications',
+          http: { response: { status_code: 401 } },
+          tenant: { message: 'backend plants-backend, statusText Unauthorized' }
+        }
+      ])
     })
   })
 })

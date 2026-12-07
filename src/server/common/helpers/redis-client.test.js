@@ -4,6 +4,10 @@ import { Cluster, Redis } from 'ioredis'
 
 import { config } from '#/config/config.js'
 import { buildRedisClient } from './redis-client.js'
+import {
+  ECS_PLATFORM_FIELDS,
+  recordEcsLogLines
+} from '#/test-helpers/ecs-log-lines.js'
 
 vi.mock('ioredis', () => ({
   ...vi.importActual('ioredis'),
@@ -60,5 +64,37 @@ describe('#buildRedisClient', () => {
         }
       )
     })
+  })
+})
+
+describe('#buildRedisClient logging', () => {
+  const ecsLog = recordEcsLogLines()
+
+  test('Should log a connection error as one error line carrying the error', () => {
+    const handlers = {}
+    Redis.mockImplementationOnce(function () {
+      return {
+        on: (event, handler) => {
+          handlers[event] = handler
+          return {}
+        }
+      }
+    })
+    buildRedisClient(config.get('redis'))
+
+    handlers.error(new Error('connect ECONNREFUSED 127.0.0.1:6379'))
+
+    expect(ecsLog.lines()).toEqual([
+      {
+        ...ECS_PLATFORM_FIELDS,
+        'log.level': 'error',
+        message: 'Redis connection error',
+        error: {
+          type: 'Error',
+          message: 'connect ECONNREFUSED 127.0.0.1:6379',
+          stack_trace: expect.stringMatching(/^Error: connect ECONNREFUSED/)
+        }
+      }
+    ])
   })
 })

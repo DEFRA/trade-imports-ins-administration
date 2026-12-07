@@ -3,10 +3,17 @@ import { pino } from 'pino'
 import {
   logDestination,
   loggerOptions
-} from '../../../plugins/logger-options.js'
+} from '#/server/plugins/logger-options.js'
 
-const logger = pino(loggerOptions, logDestination)
+const { transport, ...options } = loggerOptions
+const destination =
+  logDestination ??
+  (transport ? pino.transport(transport) : pino.destination(1))
 
-export function createLogger() {
+const logger = pino(options, destination)
+
+function createLogger() {
   return logger
 }
+
+export { createLogger }

@@ -1,8 +1,11 @@
 import { vi } from 'vitest'
 
+import {
+  ECS_PLATFORM_FIELDS,
+  recordLogsWrittenTo
+} from '#/test-helpers/ecs-log-lines.js'
+
 const mockReadFileSync = vi.fn()
-const mockLoggerError = vi.fn()
-const mockLoggerWarn = vi.fn()
 
 vi.mock('node:fs', async () => {
   const nodeFs = await import('node:fs')
@@ -12,25 +15,10 @@ vi.mock('node:fs', async () => {
     readFileSync: () => mockReadFileSync()
   }
 })
-vi.mock('../../../server/common/helpers/logging/logger.js', () => ({
-  createLogger: () => ({ error: mockLoggerError, warn: mockLoggerWarn })
-}))
-vi.mock(import('#/config/config.js'), async (importOriginal) => {
-  const originalModule = await importOriginal()
-  return {
-    config: {
-      get(key) {
-        if (key === 'isProduction') return true
-        return originalModule.config.get(key)
-      }
-    }
-  }
-})
 
 describe('context and cache', () => {
   beforeEach(() => {
     mockReadFileSync.mockReset()
-    mockLoggerError.mockReset()
     vi.resetModules()
   })
 
@@ -138,10 +126,22 @@ describe('context and cache', () => {
     })
 
     describe('When Vite manifest file read fails', () => {
+      const lines = []
       let contextImport
+      let recording
 
       beforeAll(async () => {
         contextImport = await import('./context.js')
+        const { createLogger } =
+          await import('#/server/common/helpers/logging/logger.js')
+        const { logDestination } =
+          await import('#/server/plugins/logger-options.js')
+        createLogger().level = 'info'
+        recording = recordLogsWrittenTo(logDestination, lines)
+      })
+
+      afterAll(() => {
+        recording.mockRestore()
       })
 
       beforeEach(async () => {
@@ -150,14 +150,21 @@ describe('context and cache', () => {
         await contextImport.context(mockRequest)
       })
 
-      test('Should log the read failure with its cause and the path it tried', () => {
-        expect(mockLoggerError).toHaveBeenCalledWith(
-          expect.objectContaining({
-            err: expect.any(SyntaxError),
-            manifestPath: expect.stringContaining('manifest.json')
-          }),
-          'Asset manifest could not be read, falling back to unhashed asset paths'
-        )
+      test('Should log the read failure with its cause and the manifest file name, without the path', () => {
+        expect(lines).toEqual([
+          {
+            ...ECS_PLATFORM_FIELDS,
+            'log.level': 'error',
+            message:
+              'Asset manifest could not be read, falling back to unhashed asset paths',
+            error: {
+              type: 'SyntaxError',
+              message: expect.any(String),
+              stack_trace: expect.stringMatching(/^SyntaxError: /)
+            },
+            tenant: { message: 'manifestName manifest.json' }
+          }
+        ])
       })
     })
   })

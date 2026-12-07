@@ -1,4 +1,5 @@
 import { getTraceId } from '@defra/hapi-tracing'
+import { tenantFields } from '#/server/common/helpers/logging/log-fields.js'
 import { plantsNotificationClient } from '#/server/common/clients/plants-notification-client.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { buildPagination } from '#/server/common/helpers/notifications-pagination.js'
@@ -84,7 +85,7 @@ export const deleteAllPlantsNotificationsController = {
     )
 
     request.logger.info(
-      { notificationsDeleted },
+      tenantFields({ notificationsDeleted }),
       'Deleted every plant notification'
     )
 
