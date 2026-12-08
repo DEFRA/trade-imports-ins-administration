@@ -52,12 +52,12 @@ const cdpLogPipeline = createPipeline({
   serviceVersion: config.get('serviceVersion')
 })
 
-const JSON_TOKENS = /"(?:[^"\\]|\\.)*"|[{}[\]:]/g
+const JSON_TOKENS = /"(?:[^"\\]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*"|[{}[\]:]/g
 const OPENERS = new Set(['{', '['])
 const CLOSERS = new Set(['}', ']'])
 
 const topLevelKeysOf = (text) => {
-  const tokens = text.match(JSON_TOKENS)
+  const tokens = text.match(JSON_TOKENS) ?? []
   let depth = 0
   const keys = []
   tokens.forEach((token, index) => {
