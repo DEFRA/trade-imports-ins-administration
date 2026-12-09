@@ -52,18 +52,17 @@ const cdpLogPipeline = createPipeline({
   serviceVersion: config.get('serviceVersion')
 })
 
-const JSON_TOKENS = /"(?:[^"\\]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*"|[{}[\]:]/g
-const OPENERS = new Set(['{', '['])
-const CLOSERS = new Set(['}', ']'])
-
 const topLevelKeysOf = (text) => {
-  const tokens = text.match(JSON_TOKENS) ?? []
+  const jsonTokens = /"(?:[^"\\]|\\["\\/bfnrt]|\\u[0-9a-fA-F]{4})*"|[{}[\]:]/g
+  const openers = new Set(['{', '['])
+  const closers = new Set(['}', ']'])
+  const tokens = text.match(jsonTokens) ?? []
   let depth = 0
   const keys = []
   tokens.forEach((token, index) => {
-    depth += Number(OPENERS.has(token)) - Number(CLOSERS.has(token))
+    depth += Number(openers.has(token)) - Number(closers.has(token))
     const isKeyOfTopLevelObject =
-      depth === 1 && !OPENERS.has(token) && tokens[index + 1] === ':'
+      depth === 1 && !openers.has(token) && tokens[index + 1] === ':'
     if (isKeyOfTopLevelObject) {
       keys.push(JSON.parse(token))
     }
