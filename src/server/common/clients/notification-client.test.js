@@ -21,12 +21,16 @@ const refusalLine = ({
   message,
   status,
   statusText,
+  notificationReference,
   referenceNumbers
 }) => ({
   ...ECS_PLATFORM_FIELDS,
   'log.level': level,
   message,
   http: { response: { status_code: status } },
+  ...(notificationReference
+    ? { event: { reference: notificationReference } }
+    : {}),
   tenant: {
     message: [
       'backend animals-backend',
@@ -238,7 +242,7 @@ describe('#notificationClient', () => {
   })
 
   describe('a backend answer that is not ok', () => {
-    test('Should log a refusal, a 404, as one warn line with the status, backend, status text and references', async () => {
+    test('Should log a refusal, a 404, as one warn line with the status, backend, status text and notification reference', async () => {
       answerWith(() => refuses(404, 'Not Found'))
 
       await expect(
@@ -251,7 +255,7 @@ describe('#notificationClient', () => {
           message: 'Failed to get outbox events',
           status: 404,
           statusText: 'Not Found',
-          referenceNumbers: 'GBN-AG-26-ABC123'
+          notificationReference: 'GBN-AG-26-ABC123'
         })
       ])
     })

@@ -1,5 +1,6 @@
 import { createLogger } from '../helpers/logging/logger.js'
 import {
+  eventFields,
   responseStatusFields,
   tenantFields
 } from '../helpers/logging/log-fields.js'
@@ -17,13 +18,19 @@ export const logAndThrowWhenRefused = (response, call) => {
 
   const FIRST_SERVER_FAILURE_STATUS = 500
   const level = response.status < FIRST_SERVER_FAILURE_STATUS ? 'warn' : 'error'
+  const isSingleReference = call.referenceNumbers?.length === 1
   logger[level](
     {
       ...responseStatusFields(response.status),
+      ...eventFields({
+        notificationReference: isSingleReference
+          ? call.referenceNumbers[0]
+          : undefined
+      }),
       ...tenantFields({
         backend: call.backend,
         statusText: response.statusText,
-        referenceNumbers: call.referenceNumbers
+        referenceNumbers: isSingleReference ? undefined : call.referenceNumbers
       })
     },
     call.doing
