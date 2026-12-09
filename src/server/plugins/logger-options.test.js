@@ -63,12 +63,14 @@ describe('logger destination in ECS format', () => {
 })
 
 describe('logger destination in pino-pretty format', () => {
-  test('Should set no audit destination', async () => {
+  test('Should build a destination with no transport option and hand it to the audit logger', async () => {
     useLogFormat('pino-pretty')
-    const { logDestination } = await import('./logger-options.js')
+    const { logDestination, loggerOptions } =
+      await import('./logger-options.js')
     const { setAuditDestination } = await import('@defra/cdp-auditing')
 
-    expect(logDestination).toBeUndefined()
-    expect(setAuditDestination).not.toHaveBeenCalled()
+    expect(logDestination).toBeDefined()
+    expect(loggerOptions).not.toHaveProperty('transport')
+    expect(setAuditDestination).toHaveBeenCalledWith(logDestination)
   })
 })

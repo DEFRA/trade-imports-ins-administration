@@ -63,7 +63,7 @@ const ecsOptions = () => {
 
 const optionsForFormat = {
   ecs: ecsOptions,
-  'pino-pretty': () => ({ transport: { target: 'pino-pretty' } })
+  'pino-pretty': () => ({})
 }
 
 export const loggerOptions = {
@@ -81,9 +81,7 @@ export const loggerOptions = {
 
 export const logDestination =
   logConfig.format === 'ecs'
-    ? pino.destination({ fd: 1, sync: false })
-    : undefined
+    ? pino.destination(1)
+    : pino.transport({ target: 'pino-pretty' })
 
-if (logDestination) {
-  setAuditDestination(logDestination)
-}
+setAuditDestination(logDestination)

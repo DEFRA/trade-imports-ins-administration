@@ -5,12 +5,7 @@ import {
   loggerOptions
 } from '#/server/plugins/logger-options.js'
 
-const { transport, ...options } = loggerOptions
-const destination =
-  logDestination ??
-  (transport ? pino.transport(transport) : pino.destination(1))
-
-const logger = pino(options, destination)
+const logger = pino(loggerOptions, logDestination)
 
 function createLogger() {
   return logger
