@@ -3,8 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { createLogger } from './logger.js'
 import {
   ECS_PLATFORM_FIELDS,
-  recordEcsLogLines,
-  recordingLogger
+  recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
 
 describe('createLogger', () => {
@@ -25,15 +24,13 @@ describe('createLogger', () => {
     ])
   })
 
-  test('Should write a line built by the recording logger in the same ECS shape as the module logger', () => {
-    const logger = recordingLogger()
+  test('Should write a module logger line in the ECS shape', () => {
+    createLogger().info({ server: { address: 'cache:6380' } }, 'Cache up')
 
-    logger.debug({ server: { address: 'cache:6380' } }, 'Cache up')
-
-    expect(logger.entries).toEqual([
+    expect(ecsLog.lines()).toEqual([
       {
         ...ECS_PLATFORM_FIELDS,
-        'log.level': 'debug',
+        'log.level': 'info',
         message: 'Cache up',
         server: { address: 'cache:6380' }
       }
