@@ -153,7 +153,7 @@ describe('auth plugin', () => {
       const server = await buildServer()
 
       const registration = expect(server.register(authPlugin)).rejects.toThrow(
-        'OIDC discovery at'
+        'OIDC discovery failed'
       )
       await vi.advanceTimersByTimeAsync(7000)
       await registration
