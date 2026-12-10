@@ -1,171 +1,138 @@
-import { vi } from 'vitest'
-
 import { dlqClient } from './dlq-client.js'
+import { config } from '#/config/config.js'
+import {
+  refuses,
+  servesJson,
+  useBackendAnswers
+} from '#/test-helpers/backend-answers.js'
+import {
+  ECS_PLATFORM_FIELDS,
+  recordEcsLogLines
+} from '#/test-helpers/ecs-log-lines.js'
 
-const mockLoggerError = vi.fn()
+const GATEWAY = config.get('dynamicsGatewayApi.baseUrl')
+const TRACING_HEADER = config.get('tracing.header')
+const ADMIN_SECRET = config.get('tradeImportsAnimalsAdminSecret')
+const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
+const TRACE_ID = 'trace-123'
 
-vi.mock('../helpers/logging/logger.js', () => ({
-  createLogger: () => ({
-    info: vi.fn(),
-    error: (...args) => mockLoggerError(...args)
-  })
-}))
-
-vi.mock('../../../config/config.js', () => ({
-  config: {
-    get: vi.fn((key) => {
-      if (key === 'dynamicsGatewayApi.baseUrl') return 'http://mock-gateway'
-      if (key === 'tracing.header') return 'x-trace-id'
-      if (key === 'tradeImportsAnimalsAdminSecret') return 'test-admin-secret'
-      return undefined
-    })
-  }
-}))
+const refusalLine = ({ level, message, status, statusText }) => ({
+  ...ECS_PLATFORM_FIELDS,
+  'log.level': level,
+  message,
+  http: { response: { status_code: status } },
+  tenant: { message: `backend dynamics-gateway, statusText ${statusText}` }
+})
 
 describe('#dlqClient', () => {
-  const traceId = 'trace-123'
-  let originalFetch
-
-  beforeEach(() => {
-    originalFetch = global.fetch
-    global.fetch = vi.fn()
-    mockLoggerError.mockClear()
-  })
-
-  afterEach(() => {
-    global.fetch = originalFetch
-    vi.restoreAllMocks()
-  })
+  const { answerWith, calls, headerOf } = useBackendAnswers()
+  const ecsLog = recordEcsLogLines()
 
   describe('list', () => {
     test('Should GET the DLQ with the default limit and no admin secret', async () => {
       const body = { messages: [{ id: 'id-1' }], approximate_count: 1 }
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue(body)
-      })
+      answerWith(() => servesJson(body))
 
-      const result = await dlqClient.list(traceId)
+      const result = await dlqClient.list(TRACE_ID)
 
-      expect(fetch).toHaveBeenCalledWith(
-        'http://mock-gateway/dlq/notifications?limit=10',
-        {
-          method: 'GET',
-          headers: { 'Content-Type': 'application/json', 'x-trace-id': traceId }
-        }
-      )
+      expect(calls()).toEqual([
+        { method: 'GET', url: `${GATEWAY}/dlq/notifications?limit=10` }
+      ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
+      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBeNull()
       expect(result).toEqual(body)
     })
 
     test('Should pass a custom limit', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: true,
-        json: vi.fn().mockResolvedValue({})
-      })
+      answerWith(() => servesJson({}))
 
-      await dlqClient.list(traceId, { limit: 5 })
+      await dlqClient.list(TRACE_ID, { limit: 5 })
 
-      expect(fetch).toHaveBeenCalledWith(
-        'http://mock-gateway/dlq/notifications?limit=5',
-        expect.anything()
-      )
+      expect(calls()).toEqual([
+        { method: 'GET', url: `${GATEWAY}/dlq/notifications?limit=5` }
+      ])
     })
 
-    test('Should throw when the list request fails', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        statusText: 'Internal Server Error'
+    test('Should throw, carrying the status, and log the failure at error when the gateway fails', async () => {
+      answerWith(() => refuses(503, 'Service Unavailable'))
+
+      await expect(dlqClient.list(TRACE_ID)).rejects.toMatchObject({
+        message: 'Failed to list DLQ messages',
+        status: 503
       })
 
-      await expect(dlqClient.list(traceId)).rejects.toMatchObject({
-        message: 'Failed to list DLQ messages',
-        status: 500
-      })
-      expect(mockLoggerError).toHaveBeenCalledTimes(1)
-      expect(mockLoggerError).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Failed to list DLQ messages: 500 Internal Server Error'
-        )
-      )
+      expect(ecsLog.lines()).toEqual([
+        refusalLine({
+          level: 'error',
+          message: 'Failed to list DLQ messages',
+          status: 503,
+          statusText: 'Service Unavailable'
+        })
+      ])
     })
   })
 
   describe('replayAll', () => {
     test('Should POST to /replay-all with the admin secret and no body', async () => {
-      fetch.mockResolvedValueOnce({ ok: true })
+      answerWith(() => servesJson({}))
 
-      await dlqClient.replayAll(traceId)
+      await dlqClient.replayAll(TRACE_ID)
 
-      expect(fetch).toHaveBeenCalledWith(
-        'http://mock-gateway/dlq/notifications/replay-all',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-trace-id': traceId,
-            'Trade-Imports-Animals-Admin-Secret': 'test-admin-secret'
-          }
-        }
-      )
+      expect(calls()).toEqual([
+        { method: 'POST', url: `${GATEWAY}/dlq/notifications/replay-all` }
+      ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
+      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
     })
 
-    test('Should throw when replay-all fails', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: false,
-        status: 401,
-        statusText: 'Unauthorized'
-      })
+    test('Should throw, carrying the status, and log the refusal at warn when the gateway refuses', async () => {
+      answerWith(() => refuses(401, 'Unauthorized'))
 
-      await expect(dlqClient.replayAll(traceId)).rejects.toMatchObject({
+      await expect(dlqClient.replayAll(TRACE_ID)).rejects.toMatchObject({
         message: 'Failed to start DLQ replay-all',
         status: 401
       })
-      expect(mockLoggerError).toHaveBeenCalledTimes(1)
-      expect(mockLoggerError).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Failed to start DLQ replay-all: 401 Unauthorized'
-        )
-      )
+
+      expect(ecsLog.lines()).toEqual([
+        refusalLine({
+          level: 'warn',
+          message: 'Failed to start DLQ replay-all',
+          status: 401,
+          statusText: 'Unauthorized'
+        })
+      ])
     })
   })
 
   describe('deleteAll', () => {
     test('Should POST to /delete-all with the admin secret and no body', async () => {
-      fetch.mockResolvedValueOnce({ ok: true })
+      answerWith(() => servesJson({}))
 
-      await dlqClient.deleteAll(traceId)
+      await dlqClient.deleteAll(TRACE_ID)
 
-      expect(fetch).toHaveBeenCalledWith(
-        'http://mock-gateway/dlq/notifications/delete-all',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-trace-id': traceId,
-            'Trade-Imports-Animals-Admin-Secret': 'test-admin-secret'
-          }
-        }
-      )
+      expect(calls()).toEqual([
+        { method: 'POST', url: `${GATEWAY}/dlq/notifications/delete-all` }
+      ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
+      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
     })
 
-    test('Should throw when delete-all fails', async () => {
-      fetch.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        statusText: 'Internal Server Error'
-      })
+    test('Should throw, carrying the status, and log the failure at error when the gateway fails', async () => {
+      answerWith(() => refuses(500, 'Internal Server Error'))
 
-      await expect(dlqClient.deleteAll(traceId)).rejects.toMatchObject({
+      await expect(dlqClient.deleteAll(TRACE_ID)).rejects.toMatchObject({
         message: 'Failed to start DLQ delete-all',
         status: 500
       })
-      expect(mockLoggerError).toHaveBeenCalledTimes(1)
-      expect(mockLoggerError).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Failed to start DLQ delete-all: 500 Internal Server Error'
-        )
-      )
+
+      expect(ecsLog.lines()).toEqual([
+        refusalLine({
+          level: 'error',
+          message: 'Failed to start DLQ delete-all',
+          status: 500,
+          statusText: 'Internal Server Error'
+        })
+      ])
     })
   })
 })

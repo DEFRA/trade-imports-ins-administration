@@ -27,8 +27,7 @@ export const plantsNotificationClient = {
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to get all plant notification reference numbers',
-      backend: BACKEND,
-      traceId
+      backend: BACKEND
     })
 
     return response.json()
@@ -56,7 +55,6 @@ export const plantsNotificationClient = {
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete plant notifications',
       backend: BACKEND,
-      traceId,
       referenceNumbers
     })
   },
@@ -82,8 +80,7 @@ export const plantsNotificationClient = {
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete all plant notifications',
-      backend: BACKEND,
-      traceId
+      backend: BACKEND
     })
 
     return response.json()

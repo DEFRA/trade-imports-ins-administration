@@ -1,4 +1,5 @@
 import { getTraceId } from '@defra/hapi-tracing'
+import { tenantFields } from '#/server/common/helpers/logging/log-fields.js'
 import { notificationClient } from '#/server/common/clients/notification-client.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { buildPagination } from '#/server/common/helpers/notifications-pagination.js'
@@ -80,7 +81,7 @@ export const deleteAllNotificationsController = {
     )
 
     request.logger.info(
-      { notificationsDeleted },
+      tenantFields({ notificationsDeleted }),
       'Deleted every animal notification'
     )
 

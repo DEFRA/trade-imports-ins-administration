@@ -31,8 +31,7 @@ export const notificationClient = {
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to get all notification reference numbers',
-      backend: BACKEND,
-      traceId
+      backend: BACKEND
     })
 
     return response.json()
@@ -56,7 +55,6 @@ export const notificationClient = {
     logAndThrowWhenRefused(response, {
       doing: 'Failed to get outbox events',
       backend: BACKEND,
-      traceId,
       referenceNumbers: [referenceNumber]
     })
 
@@ -88,7 +86,6 @@ export const notificationClient = {
     logAndThrowWhenRefused(response, {
       doing: 'Failed to replay outbox events',
       backend: BACKEND,
-      traceId,
       referenceNumbers: [referenceNumber]
     })
 
@@ -120,7 +117,6 @@ export const notificationClient = {
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete notifications',
       backend: BACKEND,
-      traceId,
       referenceNumbers
     })
   },
@@ -149,8 +145,7 @@ export const notificationClient = {
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete all notifications',
-      backend: BACKEND,
-      traceId
+      backend: BACKEND
     })
 
     return response.json()

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach } from 'vitest'
 
 import { config } from '#/config/config.js'
-import { createServer } from '#/server/server.js'
-import { restoreConfigAfterEach } from './restore-config-after-each.js'
+import { restoreConfigAfter } from './restore-config-after.js'
+import { useRunningServer } from './use-running-server.js'
 
 /**
  * Starts a server with auth enabled before each test of the enclosing
@@ -11,19 +11,11 @@ import { restoreConfigAfterEach } from './restore-config-after-each.js'
  * @returns {{ server: import('@hapi/hapi').Server }} the server of the running test
  */
 export const useAuthEnabledServer = () => {
-  const running = {}
+  restoreConfigAfter(['auth.enabled'])
 
-  restoreConfigAfterEach(['auth.enabled'])
-
-  beforeEach(async () => {
+  beforeEach(() => {
     config.set('auth.enabled', true)
-    running.server = await createServer()
-    await running.server.initialize()
   })
 
-  afterEach(async () => {
-    await running.server.stop({ timeout: 0 })
-  })
-
-  return running
+  return useRunningServer({ before: beforeEach, after: afterEach })
 }

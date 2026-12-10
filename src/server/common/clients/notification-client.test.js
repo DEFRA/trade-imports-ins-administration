@@ -1,381 +1,285 @@
-import { vi } from 'vitest'
-
 import { notificationClient } from './notification-client.js'
+import { config } from '#/config/config.js'
+import {
+  refuses,
+  servesJson,
+  useBackendAnswers
+} from '#/test-helpers/backend-answers.js'
+import {
+  ECS_PLATFORM_FIELDS,
+  recordEcsLogLines
+} from '#/test-helpers/ecs-log-lines.js'
 
-const mockLoggerError = vi.fn()
+const BACKEND = config.get('tradeImportsAnimalsBackendApi.baseUrl')
+const TRACING_HEADER = config.get('tracing.header')
+const ADMIN_SECRET = config.get('tradeImportsAnimalsAdminSecret')
+const TRACE_ID = 'trace-123'
+const USER_ID = 'user-abc-123'
 
-vi.mock('../helpers/logging/logger.js', () => ({
-  createLogger: () => ({
-    info: vi.fn(),
-    error: (...args) => mockLoggerError(...args)
-  })
-}))
-
-vi.mock('../../../config/config.js', () => ({
-  config: {
-    get: vi.fn((key) => {
-      if (key === 'tradeImportsAnimalsBackendApi.baseUrl') {
-        return 'http://mock-backend'
-      }
-
-      if (key === 'tracing.header') {
-        return 'x-trace-id'
-      }
-
-      if (key === 'tradeImportsAnimalsAdminSecret') {
-        return 'test-admin-secret'
-      }
-
-      return undefined
-    })
+const refusalLine = ({
+  level,
+  message,
+  status,
+  statusText,
+  notificationReference,
+  referenceNumbers
+}) => ({
+  ...ECS_PLATFORM_FIELDS,
+  'log.level': level,
+  message,
+  http: { response: { status_code: status } },
+  ...(notificationReference
+    ? { event: { reference: notificationReference } }
+    : {}),
+  tenant: {
+    message: [
+      'backend animals-backend',
+      `statusText ${statusText}`,
+      ...(referenceNumbers ? [`referenceNumbers ${referenceNumbers}`] : [])
+    ].join(', ')
   }
-}))
+})
 
 describe('#notificationClient', () => {
-  const traceId = 'trace-123'
-  let originalFetch
-
-  beforeEach(() => {
-    originalFetch = global.fetch
-    global.fetch = vi.fn()
-    mockLoggerError.mockClear()
-  })
-
-  afterEach(() => {
-    global.fetch = originalFetch
-    vi.restoreAllMocks()
-  })
+  const { answerWith, calls, headerOf, payloadOf } = useBackendAnswers()
+  const ecsLog = recordEcsLogLines()
 
   describe('getAllReferenceNumbers', () => {
-    describe('When getAllReferenceNumbers is called successfully', () => {
-      test('Should send GET request with default page=0 and return ReferenceNumberPageResponse', async () => {
-        const responseBody = {
-          content: ['GBN-AG-26-ABC123', 'GBN-AG-26-DEF456'],
-          page: 0,
-          size: 25,
-          numberOfElements: 2,
-          totalElements: 2,
-          totalPages: 1
+    test('Should send GET request with default page=0 and return the page', async () => {
+      const responseBody = {
+        content: ['GBN-AG-26-ABC123', 'GBN-AG-26-DEF456'],
+        page: 0,
+        totalPages: 1
+      }
+      answerWith(() => servesJson(responseBody))
+
+      const result = await notificationClient.getAllReferenceNumbers(TRACE_ID)
+
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: `${BACKEND}/notifications/reference-numbers?page=0`
         }
-
-        fetch.mockResolvedValueOnce({
-          ok: true,
-          json: vi.fn().mockResolvedValue(responseBody)
-        })
-
-        const result = await notificationClient.getAllReferenceNumbers(traceId)
-
-        expect(fetch).toHaveBeenCalledTimes(1)
-        expect(fetch).toHaveBeenCalledWith(
-          'http://mock-backend/notifications/reference-numbers?page=0',
-          {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-trace-id': traceId
-            }
-          }
-        )
-
-        expect(result).toEqual(responseBody)
-      })
-
-      test('Should send GET request with custom page param', async () => {
-        const responseBody = {
-          content: [],
-          page: 2,
-          size: 25,
-          numberOfElements: 0,
-          totalElements: 60,
-          totalPages: 3
-        }
-
-        fetch.mockResolvedValueOnce({
-          ok: true,
-          json: vi.fn().mockResolvedValue(responseBody)
-        })
-
-        const result = await notificationClient.getAllReferenceNumbers(
-          traceId,
-          { page: 2 }
-        )
-
-        expect(fetch).toHaveBeenCalledWith(
-          'http://mock-backend/notifications/reference-numbers?page=2',
-          {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-trace-id': traceId
-            }
-          }
-        )
-        expect(result).toEqual(responseBody)
-      })
+      ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
+      expect(result).toEqual(responseBody)
     })
 
-    describe('When getAllReferenceNumbers request fails', () => {
-      test('Should throw an error when getAllReferenceNumbers request fails', async () => {
-        fetch.mockResolvedValueOnce({
-          ok: false,
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
+    test('Should send GET request with custom page param', async () => {
+      answerWith(() => servesJson({ content: [], page: 2 }))
 
-        await expect(
-          notificationClient.getAllReferenceNumbers(traceId)
-        ).rejects.toMatchObject({
-          message: 'Failed to get all notification reference numbers',
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
+      await notificationClient.getAllReferenceNumbers(TRACE_ID, { page: 2 })
 
-        expect(mockLoggerError).toHaveBeenCalledTimes(1)
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: `${BACKEND}/notifications/reference-numbers?page=2`
+        }
+      ])
+    })
+
+    test('Should throw an error carrying the status when the request fails', async () => {
+      answerWith(() => refuses(500, 'Internal Server Error'))
+
+      await expect(
+        notificationClient.getAllReferenceNumbers(TRACE_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to get all notification reference numbers',
+        status: 500,
+        statusText: 'Internal Server Error'
       })
     })
   })
 
   describe('delete', () => {
-    describe('When delete is called successfully', () => {
-      test('Should send DELETE request to /notifications with reference numbers', async () => {
-        fetch.mockResolvedValueOnce({ ok: true })
+    test('Should send DELETE request to /notifications with reference numbers', async () => {
+      answerWith(() => servesJson({}))
 
-        const userId = 'user-abc-123'
-        await notificationClient.delete(
-          ['GBN-AG-26-ABC123', 'GBN-AG-26-DEF456'],
-          traceId,
-          userId
-        )
+      await notificationClient.delete(
+        ['GBN-AG-26-ABC123', 'GBN-AG-26-DEF456'],
+        TRACE_ID,
+        USER_ID
+      )
 
-        expect(fetch).toHaveBeenCalledTimes(1)
-        expect(fetch).toHaveBeenCalledWith(
-          'http://mock-backend/notifications',
-          {
-            method: 'DELETE',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-trace-id': traceId,
-              'User-Id': userId,
-              'Trade-Imports-Animals-Admin-Secret': 'test-admin-secret'
-            },
-            body: JSON.stringify(['GBN-AG-26-ABC123', 'GBN-AG-26-DEF456'])
-          }
-        )
-      })
+      expect(calls()).toEqual([
+        { method: 'DELETE', url: `${BACKEND}/notifications` }
+      ])
+      expect(headerOf(0, 'User-Id')).toBe(USER_ID)
+      expect(headerOf(0, 'Trade-Imports-Animals-Admin-Secret')).toBe(
+        ADMIN_SECRET
+      )
+      expect(await payloadOf(0)).toEqual([
+        'GBN-AG-26-ABC123',
+        'GBN-AG-26-DEF456'
+      ])
     })
 
-    describe('When userId is not provided', () => {
-      test('Should reject with userId is required error', async () => {
-        await expect(notificationClient.delete([], traceId)).rejects.toThrow(
-          'userId is required to delete notifications'
-        )
-      })
+    test('Should reject with userId is required error when no user is given', async () => {
+      await expect(notificationClient.delete([], TRACE_ID)).rejects.toThrow(
+        'userId is required to delete notifications'
+      )
+      expect(calls()).toEqual([])
     })
 
-    describe('When delete request fails', () => {
-      test('Should throw an error when delete request fails', async () => {
-        fetch.mockResolvedValueOnce({
-          ok: false,
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
+    test('Should throw an error carrying the status when the request fails', async () => {
+      answerWith(() => refuses(500, 'Internal Server Error'))
 
-        const userId = 'user-abc-123'
-        await expect(
-          notificationClient.delete(['GBN-AG-26-ABC123'], traceId, userId)
-        ).rejects.toMatchObject({
-          message: 'Failed to delete notifications',
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
-
-        expect(mockLoggerError).toHaveBeenCalledTimes(1)
+      await expect(
+        notificationClient.delete(['GBN-AG-26-ABC123'], TRACE_ID, USER_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to delete notifications',
+        status: 500,
+        statusText: 'Internal Server Error'
       })
     })
   })
 
   describe('deleteAll', () => {
-    const userId = 'user-abc-123'
+    test('Should send DELETE request to /notifications/all and return how many went', async () => {
+      answerWith(() => servesJson({ notificationsDeleted: 4231 }))
 
-    describe('When deleteAll is called successfully', () => {
-      test('Should send DELETE request to /notifications/all and return how many went', async () => {
-        fetch.mockResolvedValueOnce({
-          ok: true,
-          json: vi.fn().mockResolvedValue({ notificationsDeleted: 4231 })
-        })
+      const result = await notificationClient.deleteAll(TRACE_ID, USER_ID)
 
-        const result = await notificationClient.deleteAll(traceId, userId)
-
-        expect(fetch).toHaveBeenCalledTimes(1)
-        expect(fetch).toHaveBeenCalledWith(
-          'http://mock-backend/notifications/all',
-          {
-            method: 'DELETE',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-trace-id': traceId,
-              'User-Id': userId,
-              'Trade-Imports-Animals-Admin-Secret': 'test-admin-secret'
-            }
-          }
-        )
-        expect(result).toEqual({ notificationsDeleted: 4231 })
-      })
+      expect(calls()).toEqual([
+        { method: 'DELETE', url: `${BACKEND}/notifications/all` }
+      ])
+      expect(headerOf(0, 'User-Id')).toBe(USER_ID)
+      expect(result).toEqual({ notificationsDeleted: 4231 })
     })
 
-    describe('When userId is not provided', () => {
-      test('Should reject with userId is required error', async () => {
-        await expect(notificationClient.deleteAll(traceId)).rejects.toThrow(
-          'userId is required to delete notifications'
-        )
-
-        expect(fetch).not.toHaveBeenCalled()
-      })
+    test('Should reject with userId is required error when no user is given', async () => {
+      await expect(notificationClient.deleteAll(TRACE_ID)).rejects.toThrow(
+        'userId is required to delete notifications'
+      )
+      expect(calls()).toEqual([])
     })
 
-    describe('When deleteAll request fails', () => {
-      test('Should throw an error carrying the status', async () => {
-        fetch.mockResolvedValueOnce({
-          ok: false,
-          status: 401,
-          statusText: 'Unauthorized'
-        })
+    test('Should throw an error carrying the status when the request fails', async () => {
+      answerWith(() => refuses(401, 'Unauthorized'))
 
-        await expect(
-          notificationClient.deleteAll(traceId, userId)
-        ).rejects.toMatchObject({
-          message: 'Failed to delete all notifications',
-          status: 401,
-          statusText: 'Unauthorized'
-        })
-
-        expect(mockLoggerError).toHaveBeenCalledTimes(1)
+      await expect(
+        notificationClient.deleteAll(TRACE_ID, USER_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to delete all notifications',
+        status: 401,
+        statusText: 'Unauthorized'
       })
     })
   })
 
   describe('replay', () => {
     const referenceNumber = 'GBN-AG-26-ABC123'
-    const userId = 'user-abc-123'
 
-    describe('When replay is called successfully', () => {
-      test('Should send POST request to /notifications/{ref}/replay and return response body', async () => {
-        const responseBody = { eventsReplayed: 2 }
-        fetch.mockResolvedValueOnce({
-          ok: true,
-          json: vi.fn().mockResolvedValue(responseBody)
-        })
+    test('Should send POST request to /notifications/{ref}/replay and return response body', async () => {
+      answerWith(() => servesJson({ eventsReplayed: 2 }))
 
-        const result = await notificationClient.replay(
-          referenceNumber,
-          traceId,
-          userId
-        )
+      const result = await notificationClient.replay(
+        referenceNumber,
+        TRACE_ID,
+        USER_ID
+      )
 
-        expect(fetch).toHaveBeenCalledTimes(1)
-        expect(fetch).toHaveBeenCalledWith(
-          `http://mock-backend/notifications/${referenceNumber}/replay`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-trace-id': traceId,
-              'User-Id': userId,
-              'Trade-Imports-Animals-Admin-Secret': 'test-admin-secret'
-            }
-          }
-        )
-        expect(result).toEqual(responseBody)
-      })
+      expect(calls()).toEqual([
+        {
+          method: 'POST',
+          url: `${BACKEND}/notifications/${referenceNumber}/replay`
+        }
+      ])
+      expect(headerOf(0, 'User-Id')).toBe(USER_ID)
+      expect(result).toEqual({ eventsReplayed: 2 })
     })
 
-    describe('When userId is not provided', () => {
-      test('Should reject with userId is required error', async () => {
-        await expect(
-          notificationClient.replay(referenceNumber, traceId, undefined)
-        ).rejects.toThrow('userId is required to replay notifications')
-      })
+    test('Should reject with userId is required error when no user is given', async () => {
+      await expect(
+        notificationClient.replay(referenceNumber, TRACE_ID, undefined)
+      ).rejects.toThrow('userId is required to replay notifications')
     })
 
-    describe('When replay request fails', () => {
-      test('Should throw an error with status and statusText', async () => {
-        fetch.mockResolvedValueOnce({
-          ok: false,
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
+    test('Should throw an error with status and statusText when the request fails', async () => {
+      answerWith(() => refuses(500, 'Internal Server Error'))
 
-        await expect(
-          notificationClient.replay(referenceNumber, traceId, userId)
-        ).rejects.toMatchObject({
-          message: 'Failed to replay outbox events',
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
-
-        expect(mockLoggerError).toHaveBeenCalledTimes(1)
+      await expect(
+        notificationClient.replay(referenceNumber, TRACE_ID, USER_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to replay outbox events',
+        status: 500,
+        statusText: 'Internal Server Error'
       })
     })
   })
 
   describe('getOutboxEvents', () => {
-    describe('When getOutboxEvents is called successfully', () => {
-      test('Should send GET request to /notifications/{ref}/outbox-events and return events', async () => {
-        const referenceNumber = 'DRAFT.IMP.2026.abc123'
-        const responseBody = [
-          {
-            aggregateVersion: 1,
-            eventType: 'uk.gov.defra.imports.notification.NotificationSubmitted'
-          },
-          {
-            aggregateVersion: 2,
-            eventType: 'uk.gov.defra.imports.notification.NotificationSubmitted'
-          }
-        ]
+    test('Should send GET request to /notifications/{ref}/outbox-events and return events', async () => {
+      const referenceNumber = 'DRAFT.IMP.2026.abc123'
+      const responseBody = [{ aggregateVersion: 1 }, { aggregateVersion: 2 }]
+      answerWith(() => servesJson(responseBody))
 
-        fetch.mockResolvedValueOnce({
-          ok: true,
-          json: vi.fn().mockResolvedValue(responseBody)
-        })
+      const result = await notificationClient.getOutboxEvents(
+        referenceNumber,
+        TRACE_ID
+      )
 
-        const result = await notificationClient.getOutboxEvents(
-          referenceNumber,
-          traceId
-        )
-
-        expect(fetch).toHaveBeenCalledTimes(1)
-        expect(fetch).toHaveBeenCalledWith(
-          `http://mock-backend/notifications/${referenceNumber}/outbox-events`,
-          {
-            method: 'GET',
-            headers: {
-              'Content-Type': 'application/json',
-              'x-trace-id': traceId
-            }
-          }
-        )
-        expect(result).toEqual(responseBody)
-      })
+      expect(calls()).toEqual([
+        {
+          method: 'GET',
+          url: `${BACKEND}/notifications/${referenceNumber}/outbox-events`
+        }
+      ])
+      expect(result).toEqual(responseBody)
     })
 
-    describe('When getOutboxEvents request fails', () => {
-      test('Should throw an error when getOutboxEvents request fails', async () => {
-        fetch.mockResolvedValueOnce({
-          ok: false,
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
+    test('Should throw an error when the request fails', async () => {
+      answerWith(() => refuses(500, 'Internal Server Error'))
 
-        await expect(
-          notificationClient.getOutboxEvents('DRAFT.IMP.2026.abc123', traceId)
-        ).rejects.toMatchObject({
-          message: 'Failed to get outbox events',
-          status: 500,
-          statusText: 'Internal Server Error'
-        })
-
-        expect(mockLoggerError).toHaveBeenCalledTimes(1)
+      await expect(
+        notificationClient.getOutboxEvents('DRAFT.IMP.2026.abc123', TRACE_ID)
+      ).rejects.toMatchObject({
+        message: 'Failed to get outbox events',
+        status: 500,
+        statusText: 'Internal Server Error'
       })
+    })
+  })
+
+  describe('a backend answer that is not ok', () => {
+    test('Should log a refusal, a 404, as one warn line with the status, backend, status text and notification reference', async () => {
+      answerWith(() => refuses(404, 'Not Found'))
+
+      await expect(
+        notificationClient.getOutboxEvents('GBN-AG-26-ABC123', TRACE_ID)
+      ).rejects.toMatchObject({ status: 404 })
+
+      expect(ecsLog.lines()).toEqual([
+        refusalLine({
+          level: 'warn',
+          message: 'Failed to get outbox events',
+          status: 404,
+          statusText: 'Not Found',
+          notificationReference: 'GBN-AG-26-ABC123'
+        })
+      ])
+    })
+
+    test('Should log a failure, a 500, as one error line with the status, backend, status text and references', async () => {
+      answerWith(() => refuses(500, 'Internal Server Error'))
+
+      await expect(
+        notificationClient.delete(
+          ['GBN-AG-26-ABC123', 'GBN-AG-26-DEF456'],
+          TRACE_ID,
+          USER_ID
+        )
+      ).rejects.toMatchObject({ status: 500 })
+
+      expect(ecsLog.lines()).toEqual([
+        refusalLine({
+          level: 'error',
+          message: 'Failed to delete notifications',
+          status: 500,
+          statusText: 'Internal Server Error',
+          referenceNumbers: 'GBN-AG-26-ABC123,GBN-AG-26-DEF456'
+        })
+      ])
     })
   })
 })

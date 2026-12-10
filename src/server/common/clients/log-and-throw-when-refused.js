@@ -1,26 +1,37 @@
 import { createLogger } from '../helpers/logging/logger.js'
+import {
+  eventFields,
+  responseStatusFields,
+  tenantFields
+} from '../helpers/logging/log-fields.js'
 
 const logger = createLogger()
 
 /**
- * Logs one line and throws when a backend refused the call, carrying the status
- * on the error so a route can answer with its own.
- *
- * @param {Response} response - the backend's answer
- * @param {{doing: string, backend: string, traceId: string, referenceNumbers?: string[]}} call
+ * @param {Response} response
+ * @param {{doing: string, backend: string, referenceNumbers?: string[]}} call
  */
 export const logAndThrowWhenRefused = (response, call) => {
   if (response.ok) {
     return
   }
 
-  logger.error(
+  const FIRST_SERVER_FAILURE_STATUS = 500
+  const level = response.status < FIRST_SERVER_FAILURE_STATUS ? 'warn' : 'error'
+  const isSingleReference = call.referenceNumbers?.length === 1
+  logger[level](
     {
-      backend: call.backend,
-      traceId: call.traceId,
-      status: response.status,
-      statusText: response.statusText,
-      referenceNumbers: call.referenceNumbers
+      ...responseStatusFields(response.status),
+      ...eventFields({
+        notificationReference: isSingleReference
+          ? call.referenceNumbers[0]
+          : undefined
+      }),
+      ...tenantFields({
+        backend: call.backend,
+        statusText: response.statusText,
+        referenceNumbers: isSingleReference ? undefined : call.referenceNumbers
+      })
     },
     call.doing
   )

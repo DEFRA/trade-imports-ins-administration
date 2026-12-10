@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 
 import { config } from '#/config/config.js'
-import { restoreConfigAfterEach } from '#/test-helpers/restore-config-after-each.js'
+import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 import { getOidcConfig } from './get-oidc-config.js'
 
 const wreckGetMock = vi.hoisted(() => vi.fn())
@@ -14,7 +14,7 @@ describe('getOidcConfig', () => {
   const discoveryUrl =
     'https://mock-auth-server/idp/.well-known/openid-configuration'
 
-  restoreConfigAfterEach(['defraId.oidcDiscoveryUrl'])
+  restoreConfigAfter(['defraId.oidcDiscoveryUrl'])
 
   beforeEach(() => {
     wreckGetMock.mockReset()

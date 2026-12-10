@@ -9,9 +9,9 @@ const fetchMock = createFetchMock(vi)
  *
  * `answerWith` takes a function of the request and returns what the network
  * answers; `calls` lists each request's method and URL in the order they were
- * made; `payloadOf` reads one request's JSON body.
+ * made; `payloadOf` reads one request's JSON body; `headerOf` reads one of its headers.
  *
- * @returns {{answerWith: (answerFor: (request: Request) => unknown) => void, calls: () => {method: string, url: string}[], payloadOf: (index: number) => Promise<unknown>}}
+ * @returns {{answerWith: (answerFor: (request: Request) => unknown) => void, calls: () => {method: string, url: string}[], payloadOf: (index: number) => Promise<unknown>, headerOf: (index: number, name: string) => string | null}}
  */
 export const useBackendAnswers = () => {
   fetchMock.enableMocks()
@@ -30,7 +30,8 @@ export const useBackendAnswers = () => {
       fetchMock
         .requests()
         .map(({ method, url }) => ({ method, url: url.toString() })),
-    payloadOf: (index) => fetchMock.requests()[index].json()
+    payloadOf: (index) => fetchMock.requests()[index].json(),
+    headerOf: (index, name) => fetchMock.requests()[index].headers.get(name)
   }
 }
 

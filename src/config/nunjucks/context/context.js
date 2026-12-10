@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { config } from '#/config/config.js'
 import { buildNavigation } from './build-navigation.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
+import { tenantFields } from '#/server/common/helpers/logging/log-fields.js'
 
 const logger = createLogger()
 const assetPath = config.get('assetPath')
@@ -14,8 +15,6 @@ const manifestPath = path.join(
 
 let viteManifest
 
-// A vite dev server serves the client sources at their own paths and writes no
-// manifest. Anything else serves the built files, whose names carry a hash.
 const servesBuiltAssets = () => !config.get('assets.viteDevServer')
 
 const signedInUser = async (request) => {
@@ -41,7 +40,10 @@ export async function context(request) {
       viteManifest = JSON.parse(readFileSync(manifestPath, 'utf-8'))
     } catch (error) {
       logger.error(
-        { err: error, manifestPath },
+        {
+          err: error,
+          ...tenantFields({ manifestName: path.basename(manifestPath) })
+        },
         'Asset manifest could not be read, falling back to unhashed asset paths'
       )
     }
