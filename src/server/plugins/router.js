@@ -11,6 +11,26 @@ import { signout } from '../routes/signout/index.js'
 import { nextSession } from '../routes/next-session/index.js'
 import { serveStaticFiles } from './serve-static-files.js'
 import { config } from '#/config/config.js'
+import { createLogger } from '#/server/common/helpers/logging/logger.js'
+
+const logger = createLogger()
+
+const nextSessionRoutes = () => {
+  const missingSettings = [
+    ['tradeImportsAuthApi.baseUrl', 'TRADE_IMPORTS_AUTH_URL'],
+    ['insPublic.baseUrl', 'INS_PUBLIC_BASE_URL']
+  ]
+    .filter(([key]) => !config.get(key))
+    .map(([, envVar]) => envVar)
+  if (missingSettings.length === 0) {
+    return [nextSession]
+  }
+  logger.info(
+    { event: { reason: 'next-session-not-configured' } },
+    `/next/session not served: ${missingSettings.join(' and ')} not set`
+  )
+  return []
+}
 
 const applicationRoutes = () => {
   const routes = [
@@ -20,7 +40,7 @@ const applicationRoutes = () => {
     outboxEvents,
     dlqEvents,
     plantsNotifications,
-    nextSession
+    ...nextSessionRoutes()
   ]
   return config.get('auth.enabled') ? [...routes, signout] : routes
 }

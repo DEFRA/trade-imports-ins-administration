@@ -1,7 +1,9 @@
 import { config } from '#/config/config.js'
 import { statusCodes } from '../constants/status-codes.js'
+import { createLogger } from '../helpers/logging/logger.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
+const logger = createLogger()
 const BACKEND = 'auth'
 
 const browserHeadersPassedOn = [
@@ -33,17 +35,32 @@ export const authClient = {
    * @returns {Promise<{isLive: true, session: {displayName: string, organisationId: string, organisationName: string, roles: string[], lastSeenAt: string}} | {isLive: false, refusalCode: string}>}
    */
   async checkSession(traceId, sessionToken, browserHeaders) {
-    const response = await fetch(
-      `${config.get('tradeImportsAuthApi.baseUrl').replace(/\/$/, '')}/sessions/checks`,
-      {
-        method: 'POST',
-        headers: {
-          [config.get('tracing.header')]: traceId,
-          'Ins-Session-Token': sessionToken,
-          ...passedOnHeadersOf(browserHeaders)
+    const timeoutMs = config.get('tradeImportsAuthApi.timeoutMs')
+    let response
+    try {
+      response = await fetch(
+        `${config.get('tradeImportsAuthApi.baseUrl').replace(/\/$/, '')}/sessions/checks`,
+        {
+          method: 'POST',
+          headers: {
+            [config.get('tracing.header')]: traceId,
+            'Ins-Session-Token': sessionToken,
+            ...passedOnHeadersOf(browserHeaders)
+          },
+          signal: AbortSignal.timeout(timeoutMs)
         }
-      }
-    )
+      )
+    } catch (err) {
+      const why =
+        err.name === 'TimeoutError'
+          ? `no answer within ${timeoutMs} ms`
+          : 'the auth service could not be reached'
+      logger.error(
+        { err, backend: BACKEND, traceId },
+        `Failed to check a session: ${why}`
+      )
+      throw err
+    }
 
     if (response.status === statusCodes.unauthorized) {
       const problem = await response.json()

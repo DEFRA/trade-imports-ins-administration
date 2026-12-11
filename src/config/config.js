@@ -377,6 +377,12 @@ export const config = convict({
       nullable: true,
       default: null,
       env: 'TRADE_IMPORTS_AUTH_URL'
+    },
+    timeoutMs: {
+      doc: 'How long, in milliseconds, /next/session waits for the INS auth service to check a session before it answers 500.',
+      format: 'nat',
+      default: 5000,
+      env: 'TRADE_IMPORTS_AUTH_TIMEOUT_MS'
     }
   },
   insPublic: {

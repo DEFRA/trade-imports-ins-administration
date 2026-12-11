@@ -16,9 +16,10 @@ const forwardedPrefixOf = (request) => {
   if (/^(\/[A-Za-z0-9._~-]+)+$/.test(forwardedPrefix)) {
     return forwardedPrefix
   }
+  const longestPrefixLogged = 64
   logger.warn(
     { event: { reason: 'forwarded-prefix-refused' } },
-    'X-Forwarded-Prefix is not a path, left out of the return path'
+    `X-Forwarded-Prefix is not a path, left out of the return path: ${JSON.stringify(forwardedPrefix.slice(0, longestPrefixLogged))}`
   )
   return ''
 }

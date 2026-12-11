@@ -109,14 +109,11 @@ describe('#nextSessionController', () => {
       headers: { cookie: SESSION_COOKIE }
     })
 
-    expect(Object.keys(headersOf(0))).toEqual(
-      expect.not.arrayContaining([
-        'ins-browser-fetch-site',
-        'ins-browser-fetch-mode',
-        'ins-browser-fetch-dest',
-        'ins-browser-accept'
-      ])
-    )
+    expect(
+      Object.keys(headersOf(0)).filter((name) =>
+        name.startsWith('ins-browser-')
+      )
+    ).toEqual([])
   })
 
   test('Should send the browser to sign in, returning to the page under its forwarded prefix with its query, without asking the auth service, when there is no session cookie', async () => {
@@ -157,9 +154,15 @@ describe('#nextSessionController', () => {
     expect(headers.location).toBe(signInUrlReturningTo('/next/session'))
   })
 
-  test.each(['//evil.example', 'administration', '/administration/', '/a b'])(
-    'Should leave a forwarded prefix of %s out of the return path, and log it at warn',
-    async (forwardedPrefix) => {
+  test.each([
+    ['//evil.example', '"//evil.example"'],
+    ['administration', '"administration"'],
+    ['/administration/', '"/administration/"'],
+    ['/a b', '"/a b"'],
+    [`/${'x'.repeat(70)} y`, `"/${'x'.repeat(63)}"`]
+  ])(
+    'Should leave a forwarded prefix of %s out of the return path, and log it at warn, cut to 64 characters',
+    async (forwardedPrefix, logged) => {
       const { headers } = await server.inject({
         method: 'GET',
         url: '/next/session',
@@ -169,7 +172,7 @@ describe('#nextSessionController', () => {
       expect({
         location: headers.location,
         warned: warnings.entriesWith(
-          'X-Forwarded-Prefix is not a path, left out of the return path'
+          `X-Forwarded-Prefix is not a path, left out of the return path: ${logged}`
         ).length
       }).toEqual({
         location: signInUrlReturningTo('/next/session'),
@@ -227,25 +230,41 @@ describe('#nextSessionController', () => {
 })
 
 describe('#nextSessionController switched off', () => {
-  let server
+  const info = recordModuleLoggerInfo()
 
-  beforeAll(async () => {
-    settings['tradeImportsAuthApi.baseUrl'] = null
-    server = await createServer()
-    await server.initialize()
-  })
+  test.each([
+    ['tradeImportsAuthApi.baseUrl', 'TRADE_IMPORTS_AUTH_URL'],
+    ['insPublic.baseUrl', 'INS_PUBLIC_BASE_URL']
+  ])(
+    'Should answer 404 Not Found, and log the setting missing, when %s is not set',
+    async (key, envVar) => {
+      const configured = settings[key]
+      settings[key] = null
+      let statusCode
+      try {
+        const server = await createServer()
+        await server.initialize()
+        ;({ statusCode } = await server.inject({
+          method: 'GET',
+          url: '/next/session'
+        }))
+        await server.stop({ timeout: 0 })
+      } finally {
+        settings[key] = configured
+      }
 
-  afterAll(async () => {
-    await server.stop({ timeout: 0 })
-    settings['tradeImportsAuthApi.baseUrl'] = 'http://auth.test'
-  })
-
-  test('Should answer 404 Not Found when the auth service URL is not set', async () => {
-    const { statusCode } = await server.inject({
-      method: 'GET',
-      url: '/next/session'
-    })
-
-    expect(statusCode).toBe(statusCodes.notFound)
-  })
+      expect({
+        statusCode,
+        logged: info.entriesWith(`/next/session not served: ${envVar} not set`)
+      }).toEqual({
+        statusCode: statusCodes.notFound,
+        logged: [
+          {
+            fields: { event: { reason: 'next-session-not-configured' } },
+            message: `/next/session not served: ${envVar} not set`
+          }
+        ]
+      })
+    }
+  )
 })

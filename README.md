@@ -85,6 +85,7 @@ auth service, and `INS_PUBLIC_BASE_URL`, the routing proxy's address, are both s
   `INS_PUBLIC_BASE_URL`, returning to the page. Through the routing proxy the page is at
   `/administration/next/session`: the proxy sends `X-Forwarded-Prefix: /administration`, and the page puts that prefix
   back on the return path. A prefix that is not a path is left out, and logged.
+- It waits `TRADE_IMPORTS_AUTH_TIMEOUT_MS` (5 seconds by default) for the auth service, then answers 500 and logs it.
 
 ## Local Development
 

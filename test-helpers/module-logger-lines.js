@@ -40,3 +40,11 @@ export const recordModuleLoggerInfo = () => recordModuleLogger('info')
  * @returns {{ entriesWith: (message: string) => Array<{ fields: object, message: string }> }}
  */
 export const recordModuleLoggerWarn = () => recordModuleLogger('warn')
+
+/**
+ * Records the error lines the module-level logger writes during each test of
+ * the enclosing `describe`, and restores the logger afterwards.
+ *
+ * @returns {{ entriesWith: (message: string) => Array<{ fields: object, message: string }> }}
+ */
+export const recordModuleLoggerError = () => recordModuleLogger('error')
