@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 
 import { config } from '#/config/config.js'
+import { close, listen } from '#/test-helpers/local-http-server.js'
 import { recordModuleLoggerError } from '#/test-helpers/module-logger-lines.js'
 import { restoreConfigAfterEach } from '#/test-helpers/restore-config-after-each.js'
 import { authClient } from './auth-client.js'
@@ -11,8 +12,8 @@ const listenAnswering = async (answer) => {
     received.push(request.headers)
     answer(response)
   })
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-  return { server, received, port: server.address().port }
+  const port = await listen(server)
+  return { server, received, port }
 }
 
 const answerWithALiveSession = (response) => {
@@ -39,8 +40,7 @@ describe('#authClient over the network', () => {
   }
 
   afterEach(async () => {
-    authService.server.closeAllConnections()
-    await new Promise((resolve) => authService.server.close(resolve))
+    await close(authService.server)
   })
 
   test('Should send the session token and every browser header that tells a page load', async () => {

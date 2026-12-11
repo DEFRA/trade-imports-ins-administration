@@ -12,7 +12,6 @@ vi.mock('#/config/config.js', async (importOriginal) => {
   return authDisabledConfig(importOriginal)
 })
 
-const REDIRECT = 302
 const ANIMALS_BACKEND = 'http://localhost:8085'
 const DLQ_URL = 'http://localhost:8088/dlq/notifications'
 
@@ -293,7 +292,7 @@ describe('#outboxEventsController', () => {
           url: `${ANIMALS_BACKEND}/notifications/${referenceNumber}/replay`
         }
       ])
-      expect(statusCode).toBe(REDIRECT)
+      expect(statusCode).toBe(statusCodes.redirectFound)
       expect(headers.location).toContain('referenceNumber=')
       expect(headers.location).toContain('replayed=1')
     })
@@ -305,7 +304,7 @@ describe('#outboxEventsController', () => {
         'referenceNumber=GBN-AG-26-ABC123'
       )
 
-      expect(statusCode).toBe(REDIRECT)
+      expect(statusCode).toBe(statusCodes.redirectFound)
       expect(headers.location).toContain('error=replay-failed')
     })
 
@@ -314,7 +313,7 @@ describe('#outboxEventsController', () => {
 
       const { statusCode, headers } = await replayRequest('')
 
-      expect(statusCode).toBe(REDIRECT)
+      expect(statusCode).toBe(statusCodes.redirectFound)
       expect(headers.location).toContain('error=missing-ref')
       expect(calls()).toEqual([])
     })

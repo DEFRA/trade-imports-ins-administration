@@ -7,16 +7,10 @@ import {
   createRetryingKeepAliveAgent,
   useRetryingKeepAliveAgentForWreck
 } from './wreck-agent.js'
+import { close, listen } from '#/test-helpers/local-http-server.js'
 import { restoreWreckAgentAfterEach } from '#/test-helpers/restore-wreck-agent.js'
 
 const RETRY_WARNING = 'Connection did not open, retrying once'
-
-const listen = async (server, port = 0) => {
-  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve))
-  return server.address().port
-}
-
-const close = (server) => new Promise((resolve) => server.close(resolve))
 
 const answeringWithUrl = () =>
   createServer((request, response) => {

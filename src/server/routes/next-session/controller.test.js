@@ -11,24 +11,23 @@ import {
   recordModuleLoggerInfo,
   recordModuleLoggerWarn
 } from '#/test-helpers/module-logger-lines.js'
-
-const settings = vi.hoisted(() => ({
-  'tradeImportsAuthApi.baseUrl': 'http://auth.test',
-  'insPublic.baseUrl': 'http://localhost:3004'
-}))
+import {
+  restoreConfigAfterEach,
+  setConfigForDescribe
+} from '#/test-helpers/restore-config-after-each.js'
+import { config } from '#/config/config.js'
 
 vi.mock('#/config/config.js', async (importOriginal) => {
   const { authDisabledConfig } =
     await import('#/test-helpers/auth-disabled-config.js')
-  const { config } = await authDisabledConfig(importOriginal)
-  return {
-    config: {
-      get: (key) => (key in settings ? settings[key] : config.get(key))
-    }
-  }
+  return authDisabledConfig(importOriginal)
 })
 
-const REDIRECT = 302
+const sessionPageSettings = {
+  'tradeImportsAuthApi.baseUrl': 'http://auth.test',
+  'insPublic.baseUrl': 'http://localhost:3004'
+}
+
 const SESSION_COOKIE = '__Host-ins-session=sealed-1'
 const pageLoadHeaders = {
   'sec-fetch-site': 'same-origin',
@@ -55,6 +54,7 @@ const signInUrlReturningTo = (returnPath) =>
 
 describe('#nextSessionController', () => {
   let server
+  setConfigForDescribe(sessionPageSettings)
   const { answerWith, calls, headersOf } = useBackendAnswers()
   const info = recordModuleLoggerInfo()
   const warnings = recordModuleLoggerWarn()
@@ -131,7 +131,7 @@ describe('#nextSessionController', () => {
         'No live session, sending the browser to sign in'
       )
     }).toEqual({
-      statusCode: REDIRECT,
+      statusCode: statusCodes.redirectFound,
       location: signInUrlReturningTo(
         '/administration/next/session?from=dashboard'
       ),
@@ -202,7 +202,7 @@ describe('#nextSessionController', () => {
           'No live session, sending the browser to sign in'
         )
       }).toEqual({
-        statusCode: REDIRECT,
+        statusCode: statusCodes.redirectFound,
         location: signInUrlReturningTo('/administration/next/session'),
         logged: [
           {
@@ -231,6 +231,7 @@ describe('#nextSessionController', () => {
 
 describe('#nextSessionController switched off', () => {
   const info = recordModuleLoggerInfo()
+  restoreConfigAfterEach(Object.keys(sessionPageSettings))
 
   test.each([
     ['tradeImportsAuthApi.baseUrl', 'TRADE_IMPORTS_AUTH_URL'],
@@ -238,21 +239,18 @@ describe('#nextSessionController switched off', () => {
   ])(
     'Should answer 404 Not Found, and log the setting missing, when %s is not set',
     async (key, envVar) => {
-      const configured = settings[key]
-      settings[key] = null
-      let statusCode
-      try {
-        const server = await createServer()
-        await server.initialize()
-        ;({ statusCode } = await server.inject({
-          method: 'GET',
-          url: '/next/session'
-        }))
-        await server.stop({ timeout: 0 })
-      } finally {
-        settings[key] = configured
+      for (const [settingKey, value] of Object.entries(sessionPageSettings)) {
+        config.set(settingKey, settingKey === key ? null : value)
       }
+      const server = await createServer()
+      await server.initialize()
 
+      const { statusCode } = await server.inject({
+        method: 'GET',
+        url: '/next/session'
+      })
+
+      await server.stop({ timeout: 0 })
       expect({
         statusCode,
         logged: info.entriesWith(`/next/session not served: ${envVar} not set`)

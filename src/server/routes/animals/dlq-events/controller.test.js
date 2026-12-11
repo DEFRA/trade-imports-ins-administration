@@ -12,8 +12,6 @@ vi.mock('#/config/config.js', async (importOriginal) => {
   return authDisabledConfig(importOriginal)
 })
 
-const REDIRECT = 302
-
 describe('#dlqEventsController', () => {
   let server
   const { answerWith, calls } = useBackendAnswers()
@@ -173,7 +171,7 @@ describe('#dlqEventsController', () => {
           url: 'http://localhost:8088/dlq/notifications/replay-all'
         }
       ])
-      expect(statusCode).toBe(REDIRECT)
+      expect(statusCode).toBe(statusCodes.redirectFound)
       expect(headers.location).toBe('/animals/dlq-events?replayed=1')
     })
 
