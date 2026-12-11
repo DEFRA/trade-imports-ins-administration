@@ -2,7 +2,8 @@
 
 Internal administration service for the Import Notification Service: an
 operator signs in with Defra ID, then lists and deletes notifications and
-reads the Outbox and dead-letter queues.
+reads the Outbox and dead-letter queues. An unlinked `/next/session` page shows
+the INS session the auth service checks, with no Defra ID sign-in.
 
 ## Layout
 

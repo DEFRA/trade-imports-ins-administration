@@ -1,20 +1,20 @@
 import { config } from '#/config/config.js'
 import { statusCodes } from '../constants/status-codes.js'
 import { createLogger } from '../helpers/logging/logger.js'
+import { urlUnder } from '../helpers/url-under.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const logger = createLogger()
 const BACKEND = 'auth'
 
-const browserHeadersPassedOn = [
-  ['sec-fetch-site', 'Ins-Browser-Fetch-Site'],
-  ['sec-fetch-mode', 'Ins-Browser-Fetch-Mode'],
-  ['sec-fetch-dest', 'Ins-Browser-Fetch-Dest'],
-  ['accept', 'Ins-Browser-Accept']
-]
-
-const passedOnHeadersOf = (browserHeaders) =>
-  Object.fromEntries(
+const passedOnHeadersOf = (browserHeaders) => {
+  const browserHeadersPassedOn = [
+    ['sec-fetch-site', 'Ins-Browser-Fetch-Site'],
+    ['sec-fetch-mode', 'Ins-Browser-Fetch-Mode'],
+    ['sec-fetch-dest', 'Ins-Browser-Fetch-Dest'],
+    ['accept', 'Ins-Browser-Accept']
+  ]
+  return Object.fromEntries(
     browserHeadersPassedOn
       .filter(([browserHeader]) => browserHeaders[browserHeader] !== undefined)
       .map(([browserHeader, passedOnHeader]) => [
@@ -22,24 +22,26 @@ const passedOnHeadersOf = (browserHeaders) =>
         browserHeaders[browserHeader]
       ])
   )
+}
 
 export const authClient = {
   /**
    * Asks the INS auth service whether a session cookie's value names a live
-   * session, passing on the browser's fetch metadata and Accept headers so it
-   * can tell the user's own page load.
+   * session, passing on the browser's Sec-Fetch-Site, Sec-Fetch-Mode,
+   * Sec-Fetch-Dest and Accept headers.
    *
    * @param {string} traceId - the request's trace id
    * @param {string} sessionToken - the session cookie's sealed value
    * @param {Record<string, string | undefined>} browserHeaders - the browser's request headers
    * @returns {Promise<{isLive: true, session: {displayName: string, organisationId: string, organisationName: string, roles: string[], lastSeenAt: string}} | {isLive: false, refusalCode: string}>}
+   * @throws {Error} when the auth service does not answer within `tradeImportsAuthApi.timeoutMs`, cannot be reached, or answers other than 200 or 401
    */
   async checkSession(traceId, sessionToken, browserHeaders) {
     const timeoutMs = config.get('tradeImportsAuthApi.timeoutMs')
     let response
     try {
       response = await fetch(
-        `${config.get('tradeImportsAuthApi.baseUrl').replace(/\/$/, '')}/sessions/checks`,
+        urlUnder(config.get('tradeImportsAuthApi.baseUrl'), '/sessions/checks'),
         {
           method: 'POST',
           headers: {

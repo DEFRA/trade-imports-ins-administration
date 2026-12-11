@@ -3,10 +3,9 @@ import { getTraceId } from '@defra/hapi-tracing'
 import { config } from '#/config/config.js'
 import { authClient } from '#/server/common/clients/auth-client.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
+import { urlUnder } from '#/server/common/helpers/url-under.js'
 
 const logger = createLogger()
-
-const sessionCookie = '__Host-ins-session'
 
 const forwardedPrefixOf = (request) => {
   const forwardedPrefix = request.headers['x-forwarded-prefix']
@@ -26,8 +25,10 @@ const forwardedPrefixOf = (request) => {
 
 const signInUrlFor = (request) => {
   const returnPath = `${forwardedPrefixOf(request)}${request.path}${request.url.search}`
-  const insPublicBaseUrl = config.get('insPublic.baseUrl').replace(/\/$/, '')
-  return `${insPublicBaseUrl}/auth/next/sign-in?${new URLSearchParams({ returnPath })}`
+  return urlUnder(
+    config.get('insPublic.baseUrl'),
+    `/auth/next/sign-in?${new URLSearchParams({ returnPath })}`
+  )
 }
 
 const sendToSignIn = (request, h, reason) => {
@@ -44,7 +45,7 @@ export const nextSessionController = {
     state: { parse: true, failAction: 'ignore' }
   },
   async handler(request, h) {
-    const sessionToken = request.state[sessionCookie]
+    const sessionToken = request.state['__Host-ins-session']
     if (!sessionToken) {
       return sendToSignIn(request, h, 'no-session-cookie')
     }
