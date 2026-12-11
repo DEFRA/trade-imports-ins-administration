@@ -79,7 +79,8 @@ roles and when the session was last used. Nothing links to it. It is served only
 auth service, and `INS_PUBLIC_BASE_URL`, the routing proxy's address, are both set. It needs no Defra ID sign-in.
 
 - It asks the auth service's `POST /sessions/checks`, passing on the cookie's value and the browser's `Sec-Fetch-*` and
-  `Accept` headers, so a page load moves the session's last-seen time on.
+  `Accept` headers as `Ins-Browser-Fetch-*` and `Ins-Browser-Accept`, so a page load moves the session's last-seen time
+  on. Not under the browser's names: Node's `fetch` sends its own `Sec-Fetch-Mode: cors`.
 - With no cookie, or a session the auth service refuses, it sends the browser to `/auth/next/sign-in` on
   `INS_PUBLIC_BASE_URL`, returning to the page. Through the routing proxy the page is at
   `/administration/next/session`: the proxy sends `X-Forwarded-Prefix: /administration`, and the page puts that prefix

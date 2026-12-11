@@ -88,9 +88,9 @@ describe('#nextSessionController', () => {
       calls: [{ method: 'POST', url: 'http://auth.test/sessions/checks' }],
       sentHeaders: expect.objectContaining({
         'ins-session-token': 'sealed-1',
-        'sec-fetch-site': 'same-origin',
-        'sec-fetch-mode': 'navigate',
-        'sec-fetch-dest': 'document',
+        'ins-browser-fetch-site': 'same-origin',
+        'ins-browser-fetch-mode': 'navigate',
+        'ins-browser-fetch-dest': 'document',
         'ins-browser-accept': 'text/html,application/xhtml+xml'
       })
     })
@@ -111,9 +111,9 @@ describe('#nextSessionController', () => {
 
     expect(Object.keys(headersOf(0))).toEqual(
       expect.not.arrayContaining([
-        'sec-fetch-site',
-        'sec-fetch-mode',
-        'sec-fetch-dest',
+        'ins-browser-fetch-site',
+        'ins-browser-fetch-mode',
+        'ins-browser-fetch-dest',
         'ins-browser-accept'
       ])
     )

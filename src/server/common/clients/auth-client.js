@@ -5,9 +5,9 @@ import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 const BACKEND = 'auth'
 
 const browserHeadersPassedOn = [
-  ['sec-fetch-site', 'Sec-Fetch-Site'],
-  ['sec-fetch-mode', 'Sec-Fetch-Mode'],
-  ['sec-fetch-dest', 'Sec-Fetch-Dest'],
+  ['sec-fetch-site', 'Ins-Browser-Fetch-Site'],
+  ['sec-fetch-mode', 'Ins-Browser-Fetch-Mode'],
+  ['sec-fetch-dest', 'Ins-Browser-Fetch-Dest'],
   ['accept', 'Ins-Browser-Accept']
 ]
 
