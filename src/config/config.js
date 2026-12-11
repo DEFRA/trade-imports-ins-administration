@@ -369,6 +369,24 @@ export const config = convict({
       default: 'http://localhost:8088',
       env: 'TRADE_IMPORTS_DYNAMICS_GATEWAY_URL'
     }
+  },
+  tradeImportsAuthApi: {
+    baseUrl: {
+      doc: 'INS auth service (trade-imports-auth) base URL, which checks the session /next/session shows. Unset, /next/session is not served.',
+      format: 'url',
+      nullable: true,
+      default: null,
+      env: 'TRADE_IMPORTS_AUTH_URL'
+    }
+  },
+  insPublic: {
+    baseUrl: {
+      doc: "INS's public base URL, the routing proxy's address, where /next/session sends a browser to sign in. Unset, /next/session is not served.",
+      format: 'url',
+      nullable: true,
+      default: null,
+      env: 'INS_PUBLIC_BASE_URL'
+    }
   }
 })
 

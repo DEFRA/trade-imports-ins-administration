@@ -8,6 +8,7 @@ import { outboxEvents } from '../routes/animals/outbox-events/index.js'
 import { dlqEvents } from '../routes/animals/dlq-events/index.js'
 import { plantsNotifications } from '../routes/plants/notifications/index.js'
 import { signout } from '../routes/signout/index.js'
+import { nextSession } from '../routes/next-session/index.js'
 import { serveStaticFiles } from './serve-static-files.js'
 import { config } from '#/config/config.js'
 
@@ -18,7 +19,8 @@ const applicationRoutes = () => {
     notifications,
     outboxEvents,
     dlqEvents,
-    plantsNotifications
+    plantsNotifications,
+    nextSession
   ]
   return config.get('auth.enabled') ? [...routes, signout] : routes
 }

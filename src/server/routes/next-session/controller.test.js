@@ -1,0 +1,251 @@
+import { vi } from 'vitest'
+
+import { createServer } from '#/server/server.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
+import {
+  refuses,
+  servesJson,
+  useBackendAnswers
+} from '#/test-helpers/backend-answers.js'
+import {
+  recordModuleLoggerInfo,
+  recordModuleLoggerWarn
+} from '#/test-helpers/module-logger-lines.js'
+
+const settings = vi.hoisted(() => ({
+  'tradeImportsAuthApi.baseUrl': 'http://auth.test',
+  'insPublic.baseUrl': 'http://localhost:3004'
+}))
+
+vi.mock('#/config/config.js', async (importOriginal) => {
+  const { authDisabledConfig } =
+    await import('#/test-helpers/auth-disabled-config.js')
+  const { config } = await authDisabledConfig(importOriginal)
+  return {
+    config: {
+      get: (key) => (key in settings ? settings[key] : config.get(key))
+    }
+  }
+})
+
+const REDIRECT = 302
+const SESSION_COOKIE = '__Host-ins-session=sealed-1'
+const pageLoadHeaders = {
+  'sec-fetch-site': 'same-origin',
+  'sec-fetch-mode': 'navigate',
+  'sec-fetch-dest': 'document',
+  accept: 'text/html,application/xhtml+xml'
+}
+const lukeAtTheRebels = {
+  displayName: 'Luke Skywalker',
+  organisationId: 'org-rebels',
+  organisationName: 'Rebels',
+  roles: ['Notifier'],
+  lastSeenAt: '2026-12-11T10:05:00.123Z'
+}
+
+const sessionRefused = (code) => ({
+  body: JSON.stringify({ status: statusCodes.unauthorized, code }),
+  status: statusCodes.unauthorized,
+  headers: { 'Content-Type': 'application/problem+json' }
+})
+
+const signInUrlReturningTo = (returnPath) =>
+  `http://localhost:3004/auth/next/sign-in?${new URLSearchParams({ returnPath })}`
+
+describe('#nextSessionController', () => {
+  let server
+  const { answerWith, calls, headersOf } = useBackendAnswers()
+  const info = recordModuleLoggerInfo()
+  const warnings = recordModuleLoggerWarn()
+
+  beforeAll(async () => {
+    server = await createServer()
+    await server.initialize()
+  })
+
+  afterAll(async () => {
+    await server.stop({ timeout: 0 })
+  })
+
+  test('Should show the live session, and ask the auth service with the session cookie and the browser headers that tell a page load', async () => {
+    answerWith(() => servesJson(lukeAtTheRebels))
+
+    const { result, statusCode, headers } = await server.inject({
+      method: 'GET',
+      url: '/next/session',
+      headers: { cookie: SESSION_COOKIE, ...pageLoadHeaders }
+    })
+
+    expect({
+      statusCode,
+      cacheControl: headers['cache-control'],
+      calls: calls(),
+      sentHeaders: headersOf(0)
+    }).toEqual({
+      statusCode: statusCodes.ok,
+      cacheControl: 'no-store',
+      calls: [{ method: 'POST', url: 'http://auth.test/sessions/checks' }],
+      sentHeaders: expect.objectContaining({
+        'ins-session-token': 'sealed-1',
+        'sec-fetch-site': 'same-origin',
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'document',
+        'ins-browser-accept': 'text/html,application/xhtml+xml'
+      })
+    })
+    expect(result).toEqual(expect.stringContaining('Luke Skywalker'))
+    expect(result).toEqual(expect.stringContaining('Rebels (org-rebels)'))
+    expect(result).toEqual(expect.stringContaining('Notifier'))
+    expect(result).toEqual(expect.stringContaining('2026-12-11T10:05:00.123Z'))
+  })
+
+  test('Should pass on no browser header the browser did not send', async () => {
+    answerWith(() => servesJson(lukeAtTheRebels))
+
+    await server.inject({
+      method: 'GET',
+      url: '/next/session',
+      headers: { cookie: SESSION_COOKIE }
+    })
+
+    expect(Object.keys(headersOf(0))).toEqual(
+      expect.not.arrayContaining([
+        'sec-fetch-site',
+        'sec-fetch-mode',
+        'sec-fetch-dest',
+        'ins-browser-accept'
+      ])
+    )
+  })
+
+  test('Should send the browser to sign in, returning to the page under its forwarded prefix with its query, without asking the auth service, when there is no session cookie', async () => {
+    const { statusCode, headers } = await server.inject({
+      method: 'GET',
+      url: '/next/session?from=dashboard',
+      headers: { 'x-forwarded-prefix': '/administration' }
+    })
+
+    expect({
+      statusCode,
+      location: headers.location,
+      calls: calls(),
+      logged: info.entriesWith(
+        'No live session, sending the browser to sign in'
+      )
+    }).toEqual({
+      statusCode: REDIRECT,
+      location: signInUrlReturningTo(
+        '/administration/next/session?from=dashboard'
+      ),
+      calls: [],
+      logged: [
+        {
+          fields: { event: { reason: 'no-session-cookie' } },
+          message: 'No live session, sending the browser to sign in'
+        }
+      ]
+    })
+  })
+
+  test('Should return to the page with no prefix when the request was not forwarded', async () => {
+    const { headers } = await server.inject({
+      method: 'GET',
+      url: '/next/session'
+    })
+
+    expect(headers.location).toBe(signInUrlReturningTo('/next/session'))
+  })
+
+  test.each(['//evil.example', 'administration', '/administration/', '/a b'])(
+    'Should leave a forwarded prefix of %s out of the return path, and log it at warn',
+    async (forwardedPrefix) => {
+      const { headers } = await server.inject({
+        method: 'GET',
+        url: '/next/session',
+        headers: { 'x-forwarded-prefix': forwardedPrefix }
+      })
+
+      expect({
+        location: headers.location,
+        warned: warnings.entriesWith(
+          'X-Forwarded-Prefix is not a path, left out of the return path'
+        ).length
+      }).toEqual({
+        location: signInUrlReturningTo('/next/session'),
+        warned: 1
+      })
+    }
+  )
+
+  test.each(['session-unknown', 'session-expired'])(
+    'Should send the browser to sign in, and log the refusal at info, when the auth service answers 401 %s',
+    async (code) => {
+      answerWith(() => sessionRefused(code))
+
+      const { statusCode, headers } = await server.inject({
+        method: 'GET',
+        url: '/next/session',
+        headers: {
+          cookie: SESSION_COOKIE,
+          'x-forwarded-prefix': '/administration'
+        }
+      })
+
+      expect({
+        statusCode,
+        location: headers.location,
+        logged: info.entriesWith(
+          'No live session, sending the browser to sign in'
+        )
+      }).toEqual({
+        statusCode: REDIRECT,
+        location: signInUrlReturningTo('/administration/next/session'),
+        logged: [
+          {
+            fields: { event: { reason: code } },
+            message: 'No live session, sending the browser to sign in'
+          }
+        ]
+      })
+    }
+  )
+
+  test('Should answer 500 when the auth service fails', async () => {
+    answerWith(() =>
+      refuses(statusCodes.internalServerError, 'Internal Server Error')
+    )
+
+    const { statusCode } = await server.inject({
+      method: 'GET',
+      url: '/next/session',
+      headers: { cookie: SESSION_COOKIE }
+    })
+
+    expect(statusCode).toBe(statusCodes.internalServerError)
+  })
+})
+
+describe('#nextSessionController switched off', () => {
+  let server
+
+  beforeAll(async () => {
+    settings['tradeImportsAuthApi.baseUrl'] = null
+    server = await createServer()
+    await server.initialize()
+  })
+
+  afterAll(async () => {
+    await server.stop({ timeout: 0 })
+    settings['tradeImportsAuthApi.baseUrl'] = 'http://auth.test'
+  })
+
+  test('Should answer 404 Not Found when the auth service URL is not set', async () => {
+    const { statusCode } = await server.inject({
+      method: 'GET',
+      url: '/next/session'
+    })
+
+    expect(statusCode).toBe(statusCodes.notFound)
+  })
+})

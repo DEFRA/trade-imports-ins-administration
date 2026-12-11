@@ -10,6 +10,7 @@ Core delivery platform Node.js Frontend Template.
   - [Node.js](#nodejs)
 - [Server-side Caching](#server-side-caching)
 - [Redis](#redis)
+- [The session page](#the-session-page)
 - [Local Development](#local-development)
   - [Setup](#setup)
   - [Development](#development)
@@ -70,6 +71,19 @@ HTTPS_PROXY=...
 NO_PROXY=...
 
 No additional proxy configuration is required in the service.
+
+## The session page
+
+`GET /next/session` shows the INS session the `__Host-ins-session` cookie names: the user's name, organisation, approved
+roles and when the session was last used. Nothing links to it. It is served only when `TRADE_IMPORTS_AUTH_URL`, the INS
+auth service, and `INS_PUBLIC_BASE_URL`, the routing proxy's address, are both set. It needs no Defra ID sign-in.
+
+- It asks the auth service's `POST /sessions/checks`, passing on the cookie's value and the browser's `Sec-Fetch-*` and
+  `Accept` headers, so a page load moves the session's last-seen time on.
+- With no cookie, or a session the auth service refuses, it sends the browser to `/auth/next/sign-in` on
+  `INS_PUBLIC_BASE_URL`, returning to the page. Through the routing proxy the page is at
+  `/administration/next/session`: the proxy sends `X-Forwarded-Prefix: /administration`, and the page puts that prefix
+  back on the return path. A prefix that is not a path is left out, and logged.
 
 ## Local Development
 

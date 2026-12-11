@@ -9,7 +9,7 @@ reads the Outbox and dead-letter queues.
 | Folder                                  | Holds                                                                                                                   |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `src/server/routes/<journey>/<feature>` | A journey's pages. Every route carries its journey in the path, so no journey is the implicit default                   |
-| `src/server/routes/<feature>`           | Pages that belong to no journey: the dashboard, about, health, sign-in and sign-out                                     |
+| `src/server/routes/<feature>`           | Pages that belong to no journey: the dashboard, about, health, sign-in, sign-out and the INS session page               |
 | `src/server/plugins`                    | Cross-cutting hapi plugins: the router, auth, CSRF, logging, tracing, the session cache and the content security policy |
 | `src/server/common/clients`             | One client per backend, each reading its own base URL and secret from config                                            |
 | `src/server/common/components`          | Nunjucks macros and their styles                                                                                        |
