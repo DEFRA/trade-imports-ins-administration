@@ -1,4 +1,5 @@
 import { config } from '#/config/config.js'
+import { urlUnder } from '../helpers/url-under.js'
 import { createLogger } from '../helpers/logging/logger.js'
 
 const dynamicsGatewayUrl = config.get('dynamicsGatewayApi.baseUrl')
@@ -23,7 +24,7 @@ export const dlqClient = {
    * dynamics gateway. Read-only — no admin secret required.
    */
   async list(traceId, { limit = 10 } = {}) {
-    const url = new URL(`${dynamicsGatewayUrl}${DLQ_PATH}`)
+    const url = new URL(urlUnder(dynamicsGatewayUrl, `${DLQ_PATH}`))
     url.searchParams.set('limit', limit)
 
     const response = await fetch(url.toString(), {
@@ -48,7 +49,7 @@ export const dlqClient = {
    */
   async replayAll(traceId) {
     const response = await fetch(
-      `${dynamicsGatewayUrl}${DLQ_PATH}/replay-all`,
+      urlUnder(dynamicsGatewayUrl, `${DLQ_PATH}/replay-all`),
       {
         method: 'POST',
         headers: {
@@ -70,7 +71,7 @@ export const dlqClient = {
    */
   async deleteAll(traceId) {
     const response = await fetch(
-      `${dynamicsGatewayUrl}${DLQ_PATH}/delete-all`,
+      urlUnder(dynamicsGatewayUrl, `${DLQ_PATH}/delete-all`),
       {
         method: 'POST',
         headers: {

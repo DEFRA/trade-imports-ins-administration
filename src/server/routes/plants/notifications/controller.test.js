@@ -12,7 +12,6 @@ vi.mock('#/config/config.js', async (importOriginal) => {
   return authDisabledConfig(importOriginal)
 })
 
-const REDIRECT = 302
 const PLANTS_BACKEND = 'http://localhost:8091'
 const PAGE_SIZE = 25
 
@@ -121,7 +120,7 @@ describe('#plantsNotificationsController', () => {
         url: '/plants/notifications?page=10'
       })
 
-      expect(statusCode).toBe(REDIRECT)
+      expect(statusCode).toBe(statusCodes.redirectFound)
       expect(headers.location).toBe('/plants/notifications')
     })
 

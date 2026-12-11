@@ -1,4 +1,5 @@
 import { config } from '#/config/config.js'
+import { urlUnder } from '../helpers/url-under.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const plantsBackendUrl = config.get('tradeImportsPlantsBackendApi.baseUrl')
@@ -14,7 +15,9 @@ export const plantsNotificationClient = {
    * totalElements, totalPages }). `page` is 0-based to match the backend.
    */
   async getAllReferenceNumbers(traceId, { page = 0 } = {}) {
-    const url = new URL(`${plantsBackendUrl}/notifications/reference-numbers`)
+    const url = new URL(
+      urlUnder(plantsBackendUrl, `/notifications/reference-numbers`)
+    )
     url.searchParams.set('page', page)
 
     const response = await fetch(url.toString(), {
@@ -42,7 +45,7 @@ export const plantsNotificationClient = {
       throw new Error('userId is required to delete notifications')
     }
 
-    const response = await fetch(`${plantsBackendUrl}/notifications`, {
+    const response = await fetch(urlUnder(plantsBackendUrl, `/notifications`), {
       method: 'DELETE',
       headers: {
         'Content-Type': 'application/json',
@@ -70,15 +73,18 @@ export const plantsNotificationClient = {
       throw new Error('userId is required to delete notifications')
     }
 
-    const response = await fetch(`${plantsBackendUrl}/notifications/all`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        [tracingHeader]: traceId,
-        'User-Id': userId,
-        [ADMIN_SECRET_HEADER]: adminSecret
+    const response = await fetch(
+      urlUnder(plantsBackendUrl, `/notifications/all`),
+      {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          [tracingHeader]: traceId,
+          'User-Id': userId,
+          [ADMIN_SECRET_HEADER]: adminSecret
+        }
       }
-    })
+    )
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete all plant notifications',

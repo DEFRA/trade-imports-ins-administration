@@ -1,4 +1,5 @@
 import { config } from '#/config/config.js'
+import { urlUnder } from '../helpers/url-under.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const tradeImportsAnimalsBackendUrl = config.get(
@@ -17,7 +18,10 @@ export const notificationClient = {
    */
   async getAllReferenceNumbers(traceId, { page = 0 } = {}) {
     const url = new URL(
-      `${tradeImportsAnimalsBackendUrl}/notifications/reference-numbers`
+      urlUnder(
+        tradeImportsAnimalsBackendUrl,
+        `/notifications/reference-numbers`
+      )
     )
     url.searchParams.set('page', page)
 
@@ -43,7 +47,10 @@ export const notificationClient = {
    */
   async getOutboxEvents(referenceNumber, traceId) {
     const response = await fetch(
-      `${tradeImportsAnimalsBackendUrl}/notifications/${encodeURIComponent(referenceNumber)}/outbox-events`,
+      urlUnder(
+        tradeImportsAnimalsBackendUrl,
+        `/notifications/${encodeURIComponent(referenceNumber)}/outbox-events`
+      ),
       {
         method: 'GET',
         headers: {
@@ -73,7 +80,10 @@ export const notificationClient = {
     }
 
     const response = await fetch(
-      `${tradeImportsAnimalsBackendUrl}/notifications/${encodeURIComponent(referenceNumber)}/replay`,
+      urlUnder(
+        tradeImportsAnimalsBackendUrl,
+        `/notifications/${encodeURIComponent(referenceNumber)}/replay`
+      ),
       {
         method: 'POST',
         headers: {
@@ -104,7 +114,7 @@ export const notificationClient = {
     }
 
     const response = await fetch(
-      `${tradeImportsAnimalsBackendUrl}/notifications`,
+      urlUnder(tradeImportsAnimalsBackendUrl, `/notifications`),
       {
         method: 'DELETE',
         headers: {
@@ -135,7 +145,7 @@ export const notificationClient = {
     }
 
     const response = await fetch(
-      `${tradeImportsAnimalsBackendUrl}/notifications/all`,
+      urlUnder(tradeImportsAnimalsBackendUrl, `/notifications/all`),
       {
         method: 'DELETE',
         headers: {

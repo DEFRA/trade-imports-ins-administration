@@ -12,7 +12,6 @@ vi.mock('#/config/config.js', async (importOriginal) => {
   return authDisabledConfig(importOriginal)
 })
 
-const REDIRECT = 302
 const REFERENCE_NUMBERS_URL =
   'http://localhost:8085/notifications/reference-numbers'
 const NOTIFICATIONS_URL = 'http://localhost:8085/notifications'
@@ -190,7 +189,7 @@ describe('#notificationsController', () => {
         url: '/animals/notifications?page=100'
       })
 
-      expect(statusCode).toBe(REDIRECT)
+      expect(statusCode).toBe(statusCodes.redirectFound)
       expect(headers.location).toBe('/animals/notifications')
     })
 
