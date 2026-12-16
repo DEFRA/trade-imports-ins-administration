@@ -5,10 +5,7 @@ import { startServer } from './start-server.js'
 import { statusCodes } from '../constants/status-codes.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 import { useAuthDisabled } from '#/test-helpers/use-auth-disabled.js'
-import {
-  ECS_PLATFORM_FIELDS,
-  recordEcsLogLines
-} from '#/test-helpers/ecs-log-lines.js'
+import { ecsLine, recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
 
 const PORT = 3097
 
@@ -47,26 +44,19 @@ describe('#startServer', () => {
       expect(statusCode).toBe(statusCodes.ok)
     })
 
-    test('Should log that it started, and the port it listens on in tenant.message', async () => {
+    test('Should log one start line with the port it listens on in tenant.message', async () => {
       server = await startServer()
 
       expect(ecsLog.linesWithMessage('Server started successfully')).toEqual([
-        {
-          ...ECS_PLATFORM_FIELDS,
-          'log.level': 'info',
-          message: 'Server started successfully'
-        }
+        ecsLine({
+          level: 'info',
+          message: 'Server started successfully',
+          fields: { tenant: { message: `port ${PORT}` } }
+        })
       ])
       expect(
         ecsLog.linesWithMessage('Frontend is available on localhost')
-      ).toEqual([
-        {
-          ...ECS_PLATFORM_FIELDS,
-          'log.level': 'info',
-          message: 'Frontend is available on localhost',
-          tenant: { message: `port ${PORT}` }
-        }
-      ])
+      ).toEqual([])
     })
   })
 
