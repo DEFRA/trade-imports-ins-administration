@@ -8,7 +8,7 @@ import { restoreConfigAfter } from './restore-config-after.js'
  * it back after. Call it before the server is created.
  */
 export const useAuthDisabled = () => {
-  restoreConfigAfter(['auth.enabled'], { after: afterAll })
+  restoreConfigAfter(['auth.enabled'], { restoreIn: afterAll })
 
   beforeAll(() => {
     config.set('auth.enabled', false)
