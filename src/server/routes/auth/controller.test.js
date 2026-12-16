@@ -7,6 +7,7 @@ import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { mockOidcConfig } from '#/test-helpers/mock-oidc-config.js'
 import {
   ECS_PLATFORM_FIELDS,
+  ecsError,
   ecsRequestFields,
   recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
@@ -89,11 +90,7 @@ describe('#authController', () => {
         message: 'Token verification failed for /auth/sign-in-oidc',
         url: { path: '/auth/sign-in-oidc' },
         ...ecsRequestFields(),
-        error: {
-          type: expect.any(String),
-          message: expect.any(String),
-          stack_trace: expect.any(String)
-        }
+        error: ecsError(new Error('Unsupported algorithm'))
       }
     ])
   })
@@ -117,11 +114,7 @@ describe('#authController', () => {
         message: 'Bell auth failed for /auth/sign-in-oidc',
         url: { path: '/auth/sign-in-oidc' },
         ...ecsRequestFields(),
-        error: {
-          type: expect.any(String),
-          message: expect.any(String),
-          stack_trace: expect.any(String)
-        }
+        error: ecsError(new Error('Missing defra-id request token cookie'))
       }
     ])
     expect(JSON.stringify(lines)).not.toContain(oauthState)

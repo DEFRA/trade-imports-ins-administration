@@ -4,6 +4,7 @@ import { config } from '#/config/config.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 import {
   ECS_PLATFORM_FIELDS,
+  ecsError,
   recordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 
@@ -28,12 +29,7 @@ const retryLine = (discoveryUrl, attempt) => ({
   message: 'OIDC discovery failed, retrying',
   url: { full: discoveryUrl },
   tenant: { message: `attempt ${attempt}` },
-  error: {
-    type: 'AggregateError',
-    message: 'ETIMEDOUT',
-    code: 'ETIMEDOUT',
-    stack_trace: expect.stringContaining('AggregateError: ETIMEDOUT')
-  }
+  error: ecsError(timedOut())
 })
 
 describe('getOidcConfigWithRetry', () => {
@@ -117,12 +113,7 @@ describe('getOidcConfigWithRetry', () => {
         message: 'OIDC discovery failed',
         url: { full: discoveryUrl },
         tenant: { message: 'attempt 4' },
-        error: {
-          type: 'AggregateError',
-          message: 'ETIMEDOUT',
-          code: 'ETIMEDOUT',
-          stack_trace: expect.stringContaining('AggregateError: ETIMEDOUT')
-        }
+        error: ecsError(timedOut())
       }
     ])
   })

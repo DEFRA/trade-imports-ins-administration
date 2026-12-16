@@ -8,6 +8,7 @@ import { config } from '#/config/config.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
 import {
   ECS_PLATFORM_FIELDS,
+  ecsError,
   recordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
@@ -348,11 +349,7 @@ describe('auth plugin', () => {
           'log.level': 'info',
           message: 'Sign-in token has expired, refreshing it',
           user: { id: 'CRN123' },
-          error: {
-            type: expect.any(String),
-            message: expect.any(String),
-            stack_trace: expect.any(String)
-          }
+          error: ecsError(new Error('Token expired'))
         }
       ])
     })

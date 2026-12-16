@@ -6,6 +6,7 @@ import { config } from '#/config/config.js'
 import { buildRedisClient } from './redis-client.js'
 import {
   ECS_PLATFORM_FIELDS,
+  ecsError,
   recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
 
@@ -82,18 +83,15 @@ describe('#buildRedisClient logging', () => {
     })
     buildRedisClient(config.get('redis'))
 
-    handlers.error(new Error('connect ECONNREFUSED 127.0.0.1:6379'))
+    const connectionError = new Error('connect ECONNREFUSED 127.0.0.1:6379')
+    handlers.error(connectionError)
 
     expect(ecsLog.lines()).toEqual([
       {
         ...ECS_PLATFORM_FIELDS,
         'log.level': 'error',
         message: 'Redis connection error',
-        error: {
-          type: 'Error',
-          message: 'connect ECONNREFUSED 127.0.0.1:6379',
-          stack_trace: expect.stringMatching(/^Error: connect ECONNREFUSED/)
-        }
+        error: ecsError(connectionError)
       }
     ])
   })

@@ -8,6 +8,7 @@ import {
 import { restoreWreckAgentAfterEach } from '#/test-helpers/restore-wreck-agent.js'
 import {
   ECS_PLATFORM_FIELDS,
+  ecsError,
   recordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 
@@ -65,12 +66,12 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
             'log.level': 'warn',
             message: RETRY_WARNING,
             server: { address: `127.0.0.1:${port}` },
-            error: {
-              type: expect.any(String),
-              message: expect.any(String),
-              code: 'ECONNREFUSED',
-              stack_trace: expect.any(String)
-            }
+            error: ecsError(
+              Object.assign(
+                new Error(`connect ECONNREFUSED 127.0.0.1:${port}`),
+                { code: 'ECONNREFUSED' }
+              )
+            )
           }
         ],
         payload: { url: '/keys' }

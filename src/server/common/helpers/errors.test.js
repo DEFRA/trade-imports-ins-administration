@@ -5,6 +5,7 @@ import { statusCodes } from '../constants/status-codes.js'
 import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 import {
   ECS_PLATFORM_FIELDS,
+  ecsError,
   recordEcsLogLines,
   recordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
@@ -108,11 +109,7 @@ describe('#catchAll', () => {
         'log.level': 'error',
         message: 'Request failed',
         http: { response: { status_code: statusCodes.internalServerError } },
-        error: {
-          type: expect.any(String),
-          message: 'Mock error',
-          stack_trace: expect.stringContaining('Mock error')
-        }
+        error: ecsError(new Error('Mock error'))
       }
     ])
   })
