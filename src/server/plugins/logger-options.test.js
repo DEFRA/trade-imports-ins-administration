@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { recordLogsWrittenTo } from '#/test-helpers/ecs-log-lines.js'
+
 vi.mock('@defra/cdp-auditing', () => ({ setAuditDestination: vi.fn() }))
 
 const originalLogFormat = process.env.LOG_FORMAT
@@ -39,10 +41,7 @@ describe('logger destination in ECS format', () => {
       await import('#/server/common/helpers/logging/logger.js')
     createLogger().level = 'info'
     const written = []
-    vi.spyOn(logDestination, 'write').mockImplementation((line) => {
-      written.push(JSON.parse(line))
-      return true
-    })
+    recordLogsWrittenTo(logDestination, written)
 
     requestLogger.options.instance.fatal('Through the request logger instance')
     createLogger().fatal('Through the module logger')
