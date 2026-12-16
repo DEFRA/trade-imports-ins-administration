@@ -15,7 +15,7 @@ const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
 const TRACE_ID = 'trace-123'
 
 describe('#dlqClient', () => {
-  const { answerWith, calls, headerOf } = useBackendAnswers()
+  const { answerWith, bodyOf, calls, headerOf } = useBackendAnswers()
   const ecsLog = recordEcsLogLines()
 
   describe('list', () => {
@@ -74,6 +74,7 @@ describe('#dlqClient', () => {
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
+      expect(bodyOf(0)).toBeNull()
     })
 
     test('Should throw, carrying the status, and log the refusal at warn when the gateway refuses', async () => {
@@ -106,6 +107,7 @@ describe('#dlqClient', () => {
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
+      expect(bodyOf(0)).toBeNull()
     })
 
     test('Should throw, carrying the status, and log the failure at error when the gateway fails', async () => {
