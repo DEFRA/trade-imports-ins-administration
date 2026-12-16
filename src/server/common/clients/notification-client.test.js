@@ -2,45 +2,17 @@ import { notificationClient } from './notification-client.js'
 import { config } from '#/config/config.js'
 import {
   refuses,
+  notOkAnswerLine,
   servesJson,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
-import {
-  ECS_PLATFORM_FIELDS,
-  recordEcsLogLines
-} from '#/test-helpers/ecs-log-lines.js'
+import { recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
 
 const BACKEND = config.get('tradeImportsAnimalsBackendApi.baseUrl')
 const TRACING_HEADER = config.get('tracing.header')
 const ADMIN_SECRET = config.get('tradeImportsAnimalsAdminSecret')
 const TRACE_ID = 'trace-123'
 const USER_ID = 'user-abc-123'
-
-const refusalLine = ({
-  level,
-  message,
-  status,
-  statusText,
-  notificationReference,
-  referenceNumbers,
-  userId
-}) => ({
-  ...ECS_PLATFORM_FIELDS,
-  'log.level': level,
-  message,
-  http: { response: { status_code: status } },
-  ...(notificationReference
-    ? { event: { reference: notificationReference } }
-    : {}),
-  ...(userId ? { user: { id: userId } } : {}),
-  tenant: {
-    message: [
-      'backend animals-backend',
-      `statusText ${statusText}`,
-      ...(referenceNumbers ? [`referenceNumbers ${referenceNumbers}`] : [])
-    ].join(', ')
-  }
-})
 
 describe('#notificationClient', () => {
   const { answerWith, calls, headerOf, payloadOf } = useBackendAnswers()
@@ -252,12 +224,12 @@ describe('#notificationClient', () => {
       ).rejects.toMatchObject({ status: 404 })
 
       expect(ecsLog.lines()).toEqual([
-        refusalLine({
+        notOkAnswerLine({
           level: 'warn',
           message: 'Failed to get outbox events',
           status: 404,
-          statusText: 'Not Found',
-          notificationReference: 'GBN-AG-26-ABC123'
+          event: { reference: 'GBN-AG-26-ABC123' },
+          tenantMessage: 'backend animals-backend, statusText Not Found'
         })
       ])
     })
@@ -274,13 +246,13 @@ describe('#notificationClient', () => {
       ).rejects.toMatchObject({ status: 500 })
 
       expect(ecsLog.lines()).toEqual([
-        refusalLine({
+        notOkAnswerLine({
           level: 'error',
           message: 'Failed to delete notifications',
           status: 500,
-          statusText: 'Internal Server Error',
-          referenceNumbers: 'GBN-AG-26-ABC123,GBN-AG-26-DEF456',
-          userId: USER_ID
+          user: { id: USER_ID },
+          tenantMessage:
+            'backend animals-backend, statusText Internal Server Error, referenceNumbers GBN-AG-26-ABC123,GBN-AG-26-DEF456'
         })
       ])
     })

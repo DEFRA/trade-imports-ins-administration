@@ -1,14 +1,12 @@
 import { plantsNotificationClient } from './plants-notification-client.js'
 import {
   refuses,
+  notOkAnswerLine,
   servesJson,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
 
-import {
-  ECS_PLATFORM_FIELDS,
-  recordEcsLogLines
-} from '#/test-helpers/ecs-log-lines.js'
+import { recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
 
 const PLANTS_BACKEND = 'http://localhost:8091'
 const TRACE_ID = 'trace-1'
@@ -158,14 +156,13 @@ describe('#plantsNotificationClient', () => {
       })
 
       expect(ecsLog.lines()).toEqual([
-        {
-          ...ECS_PLATFORM_FIELDS,
-          'log.level': 'warn',
+        notOkAnswerLine({
+          level: 'warn',
           message: 'Failed to delete all plant notifications',
-          http: { response: { status_code: 401 } },
+          status: 401,
           user: { id: OPERATOR_ID },
-          tenant: { message: 'backend plants-backend, statusText Unauthorized' }
-        }
+          tenantMessage: 'backend plants-backend, statusText Unauthorized'
+        })
       ])
     })
   })

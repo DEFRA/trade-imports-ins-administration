@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, vi } from 'vitest'
 import createFetchMock from 'vitest-fetch-mock'
 
+import { ecsLine } from '#/test-helpers/ecs-log-lines.js'
+
 const fetchMock = createFetchMock(vi)
 
 /**
@@ -59,3 +61,20 @@ export const refuses = (status, statusText) => ({
   status,
   statusText
 })
+
+export const notOkAnswerLine = ({
+  level,
+  message,
+  status,
+  tenantMessage,
+  ...fields
+}) =>
+  ecsLine({
+    level,
+    message,
+    fields: {
+      http: { response: { status_code: status } },
+      ...fields,
+      tenant: { message: tenantMessage }
+    }
+  })

@@ -2,27 +2,17 @@ import { dlqClient } from './dlq-client.js'
 import { config } from '#/config/config.js'
 import {
   refuses,
+  notOkAnswerLine,
   servesJson,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
-import {
-  ECS_PLATFORM_FIELDS,
-  recordEcsLogLines
-} from '#/test-helpers/ecs-log-lines.js'
+import { recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
 
 const GATEWAY = config.get('dynamicsGatewayApi.baseUrl')
 const TRACING_HEADER = config.get('tracing.header')
 const ADMIN_SECRET = config.get('tradeImportsAnimalsAdminSecret')
 const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
 const TRACE_ID = 'trace-123'
-
-const refusalLine = ({ level, message, status, statusText }) => ({
-  ...ECS_PLATFORM_FIELDS,
-  'log.level': level,
-  message,
-  http: { response: { status_code: status } },
-  tenant: { message: `backend dynamics-gateway, statusText ${statusText}` }
-})
 
 describe('#dlqClient', () => {
   const { answerWith, calls, headerOf } = useBackendAnswers()
@@ -62,11 +52,12 @@ describe('#dlqClient', () => {
       })
 
       expect(ecsLog.lines()).toEqual([
-        refusalLine({
+        notOkAnswerLine({
           level: 'error',
           message: 'Failed to list DLQ messages',
           status: 503,
-          statusText: 'Service Unavailable'
+          tenantMessage:
+            'backend dynamics-gateway, statusText Service Unavailable'
         })
       ])
     })
@@ -94,11 +85,11 @@ describe('#dlqClient', () => {
       })
 
       expect(ecsLog.lines()).toEqual([
-        refusalLine({
+        notOkAnswerLine({
           level: 'warn',
           message: 'Failed to start DLQ replay-all',
           status: 401,
-          statusText: 'Unauthorized'
+          tenantMessage: 'backend dynamics-gateway, statusText Unauthorized'
         })
       ])
     })
@@ -126,11 +117,12 @@ describe('#dlqClient', () => {
       })
 
       expect(ecsLog.lines()).toEqual([
-        refusalLine({
+        notOkAnswerLine({
           level: 'error',
           message: 'Failed to start DLQ delete-all',
           status: 500,
-          statusText: 'Internal Server Error'
+          tenantMessage:
+            'backend dynamics-gateway, statusText Internal Server Error'
         })
       ])
     })
