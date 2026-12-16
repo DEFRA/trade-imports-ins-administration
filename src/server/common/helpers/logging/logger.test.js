@@ -48,6 +48,25 @@ describe('createLogger', () => {
     })
   })
 
+  const errorWithCause = () =>
+    new Error('Save refused', {
+      cause: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
+    })
+
+  test('Should write the code of the error an err was caused by as the ECS error code', () => {
+    createLogger().warn({ err: errorWithCause() }, 'Save refused')
+
+    expect(ecsLog.lines()[0].error.code).toBe('ECONNRESET')
+  })
+
+  test('Should write the error an err was caused by into the ECS stack trace', () => {
+    createLogger().warn({ err: errorWithCause() }, 'Save refused')
+
+    expect(ecsLog.lines()[0].error.stack_trace).toContain(
+      'caused by: Error: socket hang up'
+    )
+  })
+
   test.each([
     ['text', 'access_denied', 'access_denied'],
     ['an object', { reason: 'denied' }, '{"reason":"denied"}']
