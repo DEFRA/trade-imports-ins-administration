@@ -71,6 +71,10 @@ describe('#errors', () => {
     })
 
     expect(ecsLog.linesWithMessage('Request failed')).toHaveLength(1)
+    expect(ecsLog.levelledMessages()).toContainEqual({
+      level: 'error',
+      message: 'Request failed'
+    })
   })
 })
 
