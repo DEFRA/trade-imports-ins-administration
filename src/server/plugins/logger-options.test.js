@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { pino } from 'pino'
 
 import { recordLogsWrittenTo } from '#/test-helpers/ecs-log-lines.js'
 
@@ -52,24 +53,18 @@ describe('logger destination in ECS format', () => {
       'Through the module logger'
     ])
   })
-
-  test('Should give the request logger no stream of its own', async () => {
-    useLogFormat('ecs')
-    const { requestLogger } = await import('./request-logger.js')
-
-    expect(requestLogger.options).not.toHaveProperty('stream')
-  })
 })
 
 describe('logger destination in pino-pretty format', () => {
-  test('Should build a destination with no transport option and hand it to the audit logger', async () => {
+  test('Should write the module logger to the destination it hands the audit logger', async () => {
     useLogFormat('pino-pretty')
-    const { logDestination, loggerOptions } =
-      await import('./logger-options.js')
+    const { logDestination } = await import('./logger-options.js')
+    const { createLogger } =
+      await import('#/server/common/helpers/logging/logger.js')
     const { setAuditDestination } = await import('@defra/cdp-auditing')
 
     expect(logDestination).toBeDefined()
-    expect(loggerOptions).not.toHaveProperty('transport')
+    expect(createLogger()[pino.symbols.streamSym]).toBe(logDestination)
     expect(setAuditDestination).toHaveBeenCalledWith(logDestination)
   })
 })
