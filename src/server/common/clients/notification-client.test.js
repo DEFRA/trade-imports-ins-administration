@@ -22,7 +22,8 @@ const refusalLine = ({
   status,
   statusText,
   notificationReference,
-  referenceNumbers
+  referenceNumbers,
+  userId
 }) => ({
   ...ECS_PLATFORM_FIELDS,
   'log.level': level,
@@ -31,6 +32,7 @@ const refusalLine = ({
   ...(notificationReference
     ? { event: { reference: notificationReference } }
     : {}),
+  ...(userId ? { user: { id: userId } } : {}),
   tenant: {
     message: [
       'backend animals-backend',
@@ -260,7 +262,7 @@ describe('#notificationClient', () => {
       ])
     })
 
-    test('Should log a failure, a 500, as one error line with the status, backend, status text and references', async () => {
+    test('Should log a failure, a 500, as one error line with the status, backend, status text, references and operator', async () => {
       answerWith(() => refuses(500, 'Internal Server Error'))
 
       await expect(
@@ -277,7 +279,8 @@ describe('#notificationClient', () => {
           message: 'Failed to delete notifications',
           status: 500,
           statusText: 'Internal Server Error',
-          referenceNumbers: 'GBN-AG-26-ABC123,GBN-AG-26-DEF456'
+          referenceNumbers: 'GBN-AG-26-ABC123,GBN-AG-26-DEF456',
+          userId: USER_ID
         })
       ])
     })

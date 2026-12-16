@@ -146,7 +146,7 @@ describe('#plantsNotificationClient', () => {
       expect(calls()).toEqual([])
     })
 
-    test('Should throw, carrying the status, and log one warn line when the plants backend refuses the clear', async () => {
+    test('Should throw, carrying the status, and log one warn line with the operator when the plants backend refuses the clear', async () => {
       answerWith(() => refuses(401, 'Unauthorized'))
 
       await expect(
@@ -163,6 +163,7 @@ describe('#plantsNotificationClient', () => {
           'log.level': 'warn',
           message: 'Failed to delete all plant notifications',
           http: { response: { status_code: 401 } },
+          user: { id: OPERATOR_ID },
           tenant: { message: 'backend plants-backend, statusText Unauthorized' }
         }
       ])

@@ -86,7 +86,8 @@ export const notificationClient = {
     logAndThrowWhenRefused(response, {
       doing: 'Failed to replay outbox events',
       backend: BACKEND,
-      referenceNumbers: [referenceNumber]
+      referenceNumbers: [referenceNumber],
+      userId
     })
 
     return response.json()
@@ -117,7 +118,8 @@ export const notificationClient = {
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete notifications',
       backend: BACKEND,
-      referenceNumbers
+      referenceNumbers,
+      userId
     })
   },
 
@@ -145,7 +147,8 @@ export const notificationClient = {
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete all notifications',
-      backend: BACKEND
+      backend: BACKEND,
+      userId
     })
 
     return response.json()

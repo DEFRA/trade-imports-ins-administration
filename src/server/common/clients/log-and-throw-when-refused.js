@@ -2,7 +2,8 @@ import { createLogger } from '../helpers/logging/logger.js'
 import {
   eventFields,
   responseStatusFields,
-  tenantFields
+  tenantFields,
+  userFields
 } from '../helpers/logging/log-fields.js'
 
 const logger = createLogger()
@@ -27,6 +28,7 @@ export const logAndThrowWhenRefused = (response, call) => {
           ? call.referenceNumbers[0]
           : undefined
       }),
+      ...userFields({ userId: call.userId }),
       ...tenantFields({
         backend: call.backend,
         statusText: response.statusText,
