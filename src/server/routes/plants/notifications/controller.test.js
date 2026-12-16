@@ -6,7 +6,7 @@ import {
 } from '#/test-helpers/backend-answers.js'
 import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 import {
-  ECS_PLATFORM_FIELDS,
+  ecsLine,
   ecsRequestFields,
   recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
@@ -231,15 +231,16 @@ describe('#plantsNotificationsController', () => {
       expect(
         ecsLog.linesWithMessage('Deleted every plant notification')
       ).toEqual([
-        {
-          ...ECS_PLATFORM_FIELDS,
-          'log.level': 'info',
+        ecsLine({
+          level: 'info',
           message: 'Deleted every plant notification',
-          url: { path: '/plants/notifications/all' },
-          ...ecsRequestFields('DELETE'),
-          user: { id: 'test-user-id' },
-          tenant: { message: 'notificationsDeleted 4231' }
-        }
+          fields: {
+            url: { path: '/plants/notifications/all' },
+            ...ecsRequestFields('DELETE'),
+            user: { id: 'test-user-id' },
+            tenant: { message: 'notificationsDeleted 4231' }
+          }
+        })
       ])
     })
 

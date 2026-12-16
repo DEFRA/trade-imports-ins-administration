@@ -5,8 +5,8 @@ import { Cluster, Redis } from 'ioredis'
 import { config } from '#/config/config.js'
 import { buildRedisClient } from './redis-client.js'
 import {
-  ECS_PLATFORM_FIELDS,
   ecsError,
+  ecsLine,
   recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
 
@@ -87,13 +87,14 @@ describe('#buildRedisClient logging', () => {
     handlers.error(connectionError)
 
     expect(ecsLog.lines()).toEqual([
-      {
-        ...ECS_PLATFORM_FIELDS,
-        'log.level': 'error',
+      ecsLine({
+        level: 'error',
         message: 'Redis connection error',
-        error: ecsError(connectionError),
-        server: { address: `${config.get('redis.host')}:6379` }
-      }
+        fields: {
+          error: ecsError(connectionError),
+          server: { address: `${config.get('redis.host')}:6379` }
+        }
+      })
     ])
   })
 })

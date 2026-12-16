@@ -6,8 +6,8 @@ import { useAuthEnabledServer } from '#/test-helpers/use-auth-enabled-server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { mockOidcConfig } from '#/test-helpers/mock-oidc-config.js'
 import {
-  ECS_PLATFORM_FIELDS,
   ecsError,
+  ecsLine,
   ecsRequestFields,
   recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
@@ -86,14 +86,15 @@ describe('#authController', () => {
         'Token verification failed for /auth/sign-in-oidc'
       )
     ).toEqual([
-      {
-        ...ECS_PLATFORM_FIELDS,
-        'log.level': 'error',
+      ecsLine({
+        level: 'error',
         message: 'Token verification failed for /auth/sign-in-oidc',
-        url: { path: '/auth/sign-in-oidc' },
-        ...ecsRequestFields(),
-        error: ecsError(new Error('Invalid token signature'))
-      }
+        fields: {
+          url: { path: '/auth/sign-in-oidc' },
+          ...ecsRequestFields(),
+          error: ecsError(new Error('Invalid token signature'))
+        }
+      })
     ])
   })
 
@@ -110,14 +111,15 @@ describe('#authController', () => {
     )
     expect(payload).toContain('Sorry, we are unable to sign you in')
     expect(lines).toEqual([
-      {
-        ...ECS_PLATFORM_FIELDS,
-        'log.level': 'error',
+      ecsLine({
+        level: 'error',
         message: 'Bell auth failed for /auth/sign-in-oidc',
-        url: { path: '/auth/sign-in-oidc' },
-        ...ecsRequestFields(),
-        error: ecsError(new Error('Missing defra-id request token cookie'))
-      }
+        fields: {
+          url: { path: '/auth/sign-in-oidc' },
+          ...ecsRequestFields(),
+          error: ecsError(new Error('Missing defra-id request token cookie'))
+        }
+      })
     ])
     expect(JSON.stringify(lines)).not.toContain(oauthState)
   })

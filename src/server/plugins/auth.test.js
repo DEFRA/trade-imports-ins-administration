@@ -7,8 +7,8 @@ import { authPlugin, getBellOptions, getCookieOptions } from './auth.js'
 import { config } from '#/config/config.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
 import {
-  ECS_PLATFORM_FIELDS,
   ecsError,
+  ecsLine,
   recordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
@@ -344,13 +344,14 @@ describe('auth plugin', () => {
       expect(sessions.get(sessionIdInCache)).toEqual(refreshed)
       expect(res).toEqual({ isValid: true, credentials: refreshed })
       expect(logger.entries).toEqual([
-        {
-          ...ECS_PLATFORM_FIELDS,
-          'log.level': 'info',
+        ecsLine({
+          level: 'info',
           message: 'Sign-in token has expired, refreshing it',
-          user: { id: 'CRN123' },
-          error: ecsError(new Error('Token expired'))
-        }
+          fields: {
+            user: { id: 'CRN123' },
+            error: ecsError(new Error('Token expired'))
+          }
+        })
       ])
     })
 

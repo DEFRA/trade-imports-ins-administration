@@ -1,9 +1,6 @@
 import { vi } from 'vitest'
 
-import {
-  ECS_PLATFORM_FIELDS,
-  recordEcsLogLines
-} from '#/test-helpers/ecs-log-lines.js'
+import { ecsLine, recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
 
 const mockReadFileSync = vi.fn()
 
@@ -140,18 +137,19 @@ describe('context and cache', () => {
 
       test('Should log the read failure with its cause and the manifest file name, without the path', () => {
         expect(ecsLog.lines()).toEqual([
-          {
-            ...ECS_PLATFORM_FIELDS,
-            'log.level': 'error',
+          ecsLine({
+            level: 'error',
             message:
               'Asset manifest could not be read, falling back to unhashed asset paths',
-            error: {
-              type: 'SyntaxError',
-              message: expect.any(String),
-              stack_trace: expect.stringMatching(/^SyntaxError: /)
-            },
-            tenant: { message: 'manifestName manifest.json' }
-          }
+            fields: {
+              error: {
+                type: 'SyntaxError',
+                message: expect.any(String),
+                stack_trace: expect.stringMatching(/^SyntaxError: /)
+              },
+              tenant: { message: 'manifestName manifest.json' }
+            }
+          })
         ])
       })
     })

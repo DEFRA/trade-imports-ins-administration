@@ -4,8 +4,8 @@ import { catchAll } from './errors.js'
 import { statusCodes } from '../constants/status-codes.js'
 import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 import {
-  ECS_PLATFORM_FIELDS,
   ecsError,
+  ecsLine,
   recordEcsLogLines,
   recordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
@@ -108,13 +108,14 @@ describe('#catchAll', () => {
     catchAll(requestFailing(statusCodes.internalServerError, logger), toolkit)
 
     expect(logger.entries).toEqual([
-      {
-        ...ECS_PLATFORM_FIELDS,
-        'log.level': 'error',
+      ecsLine({
+        level: 'error',
         message: 'Request failed',
-        http: { response: { status_code: statusCodes.internalServerError } },
-        error: ecsError(new Error('Mock error'))
-      }
+        fields: {
+          http: { response: { status_code: statusCodes.internalServerError } },
+          error: ecsError(new Error('Mock error'))
+        }
+      })
     ])
   })
 })
