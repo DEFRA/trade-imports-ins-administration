@@ -25,7 +25,7 @@ afterEach(() => {
 })
 
 describe('logger destination in ECS format', () => {
-  test('Should hand the audit logger the destination the module logger writes to', async () => {
+  test('Should hand the audit logger the exported log destination', async () => {
     useLogFormat('ecs')
     const { logDestination } = await import('./logger-options.js')
     const { setAuditDestination } = await import('@defra/cdp-auditing')
