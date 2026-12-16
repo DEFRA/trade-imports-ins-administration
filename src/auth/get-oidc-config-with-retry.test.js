@@ -3,8 +3,8 @@ import { getOidcConfigWithRetry } from './get-oidc-config-with-retry.js'
 import { config } from '#/config/config.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 import {
-  ECS_PLATFORM_FIELDS,
   ecsError,
+  ecsLine,
   recordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 
@@ -23,19 +23,21 @@ function timedOut() {
   return error
 }
 
-const retryLine = (discoveryUrl, attempt) => ({
-  ...ECS_PLATFORM_FIELDS,
-  'log.level': 'warn',
-  message: 'OIDC discovery failed, retrying',
-  url: { full: discoveryUrl },
-  tenant: { message: `attempt ${attempt}` },
-  error: ecsError(timedOut())
-})
-
 describe('getOidcConfigWithRetry', () => {
   const discoveryUrl =
     'https://defra-id-stub/idp/.well-known/openid-configuration'
   const payload = { authorization_endpoint: 'https://defra-id-stub/auth' }
+
+  const discoveryFailureLine = ({ level, message, attempt }) =>
+    ecsLine({
+      level,
+      message,
+      fields: {
+        url: { full: discoveryUrl },
+        tenant: { message: `attempt ${attempt}` },
+        error: ecsError(timedOut())
+      }
+    })
 
   let logger
 
@@ -81,7 +83,13 @@ describe('getOidcConfigWithRetry', () => {
 
     await expect(tracked).resolves.toEqual(payload)
     expect(wreckGetMock).toHaveBeenCalledTimes(2)
-    expect(logger.entries).toEqual([retryLine(discoveryUrl, 1)])
+    expect(logger.entries).toEqual([
+      discoveryFailureLine({
+        level: 'warn',
+        message: 'OIDC discovery failed, retrying',
+        attempt: 1
+      })
+    ])
   })
 
   test('gives up only after the full 1s, 2s and 4s backoff, logs the discovery URL and final attempt, and throws an error', async () => {
@@ -104,17 +112,26 @@ describe('getOidcConfigWithRetry', () => {
     expect(error.cause.code).toBe('ETIMEDOUT')
     expect(wreckGetMock).toHaveBeenCalledTimes(4)
     expect(logger.entries).toEqual([
-      retryLine(discoveryUrl, 1),
-      retryLine(discoveryUrl, 2),
-      retryLine(discoveryUrl, 3),
-      {
-        ...ECS_PLATFORM_FIELDS,
-        'log.level': 'error',
+      discoveryFailureLine({
+        level: 'warn',
+        message: 'OIDC discovery failed, retrying',
+        attempt: 1
+      }),
+      discoveryFailureLine({
+        level: 'warn',
+        message: 'OIDC discovery failed, retrying',
+        attempt: 2
+      }),
+      discoveryFailureLine({
+        level: 'warn',
+        message: 'OIDC discovery failed, retrying',
+        attempt: 3
+      }),
+      discoveryFailureLine({
+        level: 'error',
         message: 'OIDC discovery failed',
-        url: { full: discoveryUrl },
-        tenant: { message: 'attempt 4' },
-        error: ecsError(timedOut())
-      }
+        attempt: 4
+      })
     ])
   })
 })
