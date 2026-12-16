@@ -11,6 +11,7 @@ import { recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
 const BACKEND = config.get('tradeImportsAnimalsBackendApi.baseUrl')
 const TRACING_HEADER = config.get('tracing.header')
 const ADMIN_SECRET = config.get('tradeImportsAnimalsAdminSecret')
+const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
 const TRACE_ID = 'trace-123'
 const USER_ID = 'user-abc-123'
 
@@ -78,10 +79,9 @@ describe('#notificationClient', () => {
       expect(calls()).toEqual([
         { method: 'DELETE', url: `${BACKEND}/notifications` }
       ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, 'User-Id')).toBe(USER_ID)
-      expect(headerOf(0, 'Trade-Imports-Animals-Admin-Secret')).toBe(
-        ADMIN_SECRET
-      )
+      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(await payloadOf(0)).toEqual([
         'GBN-AG-26-ABC123',
         'GBN-AG-26-DEF456'
@@ -117,7 +117,9 @@ describe('#notificationClient', () => {
       expect(calls()).toEqual([
         { method: 'DELETE', url: `${BACKEND}/notifications/all` }
       ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, 'User-Id')).toBe(USER_ID)
+      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(result).toEqual({ notificationsDeleted: 4231 })
     })
 
@@ -159,7 +161,9 @@ describe('#notificationClient', () => {
           url: `${BACKEND}/notifications/${referenceNumber}/replay`
         }
       ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, 'User-Id')).toBe(USER_ID)
+      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(result).toEqual({ eventsReplayed: 2 })
     })
 
@@ -199,6 +203,7 @@ describe('#notificationClient', () => {
           url: `${BACKEND}/notifications/${referenceNumber}/outbox-events`
         }
       ])
+      expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(result).toEqual(responseBody)
     })
 
