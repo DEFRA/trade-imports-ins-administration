@@ -30,19 +30,14 @@ describe('#eventFields', () => {
     })
   })
 
-  test('Should write no event.reference for a null notification reference', () => {
-    expect(eventFields({ notificationReference: null })).toEqual({})
-  })
-
-  test.each([[{}], [{ notificationReference: null, reason: null }]])(
-    'Should write no event for %o',
-    (values) => {
-      expect(eventFields(values)).toEqual({})
-    }
-  )
-
-  test('Should write no event when given nothing', () => {
-    expect(eventFields()).toEqual({})
+  test.each([
+    [{}],
+    [{ notificationReference: null }],
+    [{ notificationReference: '' }],
+    [{ notificationReference: null, reason: null }],
+    [undefined]
+  ])('Should write no event for %o', (values) => {
+    expect(eventFields(values)).toEqual({})
   })
 })
 
