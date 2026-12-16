@@ -18,18 +18,20 @@ vi.mock('@hapi/wreck', () => ({
   default: { get: wreckGetMock }
 }))
 
+const servedKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const signingKeyPair = generateKeyPairSync('rsa', { modulusLength: 2048 })
+
 const keySetThatDoesNotVerifyTheToken = () => ({
-  keys: [
-    generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({
-      format: 'jwk'
-    })
-  ]
+  keys: [servedKeyPair.publicKey.export({ format: 'jwk' })]
 })
 
 const tokenSignedWithAnotherKey = () =>
   Jwt.token.generate(
     { sub: 'CRN123' },
-    { key: 'another-signing-secret', algorithm: 'HS256' },
+    {
+      key: signingKeyPair.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+      algorithm: 'RS256'
+    },
     { ttlSec: 60 }
   )
 
@@ -90,7 +92,7 @@ describe('#authController', () => {
         message: 'Token verification failed for /auth/sign-in-oidc',
         url: { path: '/auth/sign-in-oidc' },
         ...ecsRequestFields(),
-        error: ecsError(new Error('Unsupported algorithm'))
+        error: ecsError(new Error('Invalid token signature'))
       }
     ])
   })
