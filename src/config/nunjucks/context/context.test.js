@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 
 import {
   ECS_PLATFORM_FIELDS,
-  recordLogsWrittenTo
+  recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
 
 const mockReadFileSync = vi.fn()
@@ -125,22 +125,11 @@ describe('context and cache', () => {
     })
 
     describe('When Vite manifest file read fails', () => {
-      const lines = []
+      const ecsLog = recordEcsLogLines({ resetModules: true })
       let contextImport
-      let recording
 
       beforeAll(async () => {
         contextImport = await import('./context.js')
-        const { createLogger } =
-          await import('#/server/common/helpers/logging/logger.js')
-        const { logDestination } =
-          await import('#/server/plugins/logger-options.js')
-        createLogger().level = 'info'
-        recording = recordLogsWrittenTo(logDestination, lines)
-      })
-
-      afterAll(() => {
-        recording.mockRestore()
       })
 
       beforeEach(async () => {
@@ -150,7 +139,7 @@ describe('context and cache', () => {
       })
 
       test('Should log the read failure with its cause and the manifest file name, without the path', () => {
-        expect(lines).toEqual([
+        expect(ecsLog.lines()).toEqual([
           {
             ...ECS_PLATFORM_FIELDS,
             'log.level': 'error',
