@@ -1,3 +1,5 @@
+import { tenantFields, userFields } from './logging/log-fields.js'
+
 const FIRST_PAGE = 1
 
 /**
@@ -47,3 +49,11 @@ export const operatorIdOf = async (request) => {
 
   return session?.crn ?? 'test-user-id'
 }
+
+export const deletedEveryNotificationFields = ({
+  notificationsDeleted,
+  operatorId
+}) => ({
+  ...tenantFields({ notificationsDeleted }),
+  ...userFields({ userId: operatorId })
+})

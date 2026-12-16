@@ -220,7 +220,7 @@ describe('#plantsNotificationsController', () => {
       ])
     })
 
-    test('Should log how many notifications went, in tenant.message', async () => {
+    test('Should log how many notifications went, in tenant.message, and the operator as user.id', async () => {
       answerWith(() => servesJson({ notificationsDeleted: 4231 }))
 
       await running.server.inject({
@@ -237,6 +237,7 @@ describe('#plantsNotificationsController', () => {
           message: 'Deleted every plant notification',
           url: { path: '/plants/notifications/all' },
           ...ecsRequestFields('DELETE'),
+          user: { id: 'test-user-id' },
           tenant: { message: 'notificationsDeleted 4231' }
         }
       ])
