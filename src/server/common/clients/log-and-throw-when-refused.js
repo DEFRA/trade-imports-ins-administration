@@ -8,10 +8,6 @@ import {
 
 const logger = createLogger()
 
-/**
- * @param {Response} response
- * @param {{doing: string, backend: string, referenceNumbers?: string[]}} call
- */
 export const logAndThrowWhenRefused = (response, call) => {
   if (response.ok) {
     return
