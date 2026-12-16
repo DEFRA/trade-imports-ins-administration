@@ -71,7 +71,7 @@ describe('#buildRedisClient', () => {
 describe('#buildRedisClient logging', () => {
   const ecsLog = recordEcsLogLines()
 
-  test('Should log a connection error as one error line carrying the error', () => {
+  test('Should log a connection error as one error line carrying the error and the Redis endpoint', () => {
     const handlers = {}
     Redis.mockImplementationOnce(function () {
       return {
@@ -91,7 +91,8 @@ describe('#buildRedisClient logging', () => {
         ...ECS_PLATFORM_FIELDS,
         'log.level': 'error',
         message: 'Redis connection error',
-        error: ecsError(connectionError)
+        error: ecsError(connectionError),
+        server: { address: `${config.get('redis.host')}:6379` }
       }
     ])
   })

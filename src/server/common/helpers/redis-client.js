@@ -60,7 +60,10 @@ export function buildRedisClient(redisConfig) {
   })
 
   redisClient.on('error', (err) => {
-    logger.error({ err }, 'Redis connection error')
+    logger.error(
+      { err, server: { address: `${host}:${port}` } },
+      'Redis connection error'
+    )
   })
 
   return redisClient
