@@ -1,10 +1,6 @@
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-import {
-  refuses,
-  servesJson,
-  useBackendAnswers
-} from '#/test-helpers/backend-answers.js'
+import { refuses, useBackendAnswers } from '#/test-helpers/backend-answers.js'
 
 vi.mock('#/config/config.js', async (importOriginal) => {
   const { authDisabledConfig } =
@@ -14,7 +10,7 @@ vi.mock('#/config/config.js', async (importOriginal) => {
 
 describe('#dlqEventsController', () => {
   let server
-  const { answerWith, calls } = useBackendAnswers()
+  const { answerWith, answerWithJson, calls } = useBackendAnswers()
 
   beforeAll(async () => {
     server = await createServer()
@@ -25,11 +21,9 @@ describe('#dlqEventsController', () => {
     await server.stop({ timeout: 0 })
   })
 
-  const gatewayServing = (queue) => answerWith(() => servesJson(queue))
-
   describe('GET /animals/dlq-events', () => {
     test('Should ask the gateway for the first 20 messages and render them', async () => {
-      gatewayServing({
+      answerWithJson({
         messages: [
           { id: 'evt-1', message_group_id: 'group-a', body: '{"key":"a"}' }
         ],
@@ -56,7 +50,7 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should caption the page with the service this is, and submit its form to the dead-letter route under this journey', async () => {
-      gatewayServing({
+      answerWithJson({
         messages: [
           { id: 'evt-1', message_group_id: 'group-a', body: '{"key":"a"}' }
         ],
@@ -79,7 +73,9 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should show an error banner when the gateway refuses the list call', async () => {
-      answerWith(() => refuses(503, 'Service Unavailable'))
+      answerWith(() =>
+        refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
+      )
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -98,7 +94,7 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should render the empty state when there are no messages', async () => {
-      gatewayServing({ messages: [], approximate_count: 0 })
+      answerWithJson({ messages: [], approximate_count: 0 })
 
       const { result, statusCode } = await server.inject({
         method: 'GET',
@@ -126,7 +122,7 @@ describe('#dlqEventsController', () => {
     ])(
       'Should show a banner after a %s redirect',
       async (queryString, expectedBannerText) => {
-        gatewayServing({ messages: [], approximate_count: 0 })
+        answerWithJson({ messages: [], approximate_count: 0 })
 
         const { result } = await server.inject({
           method: 'GET',
@@ -138,7 +134,7 @@ describe('#dlqEventsController', () => {
     )
 
     test('Should render a non-JSON message body as-is', async () => {
-      gatewayServing({
+      answerWithJson({
         messages: [
           { id: 'evt-1', message_group_id: 'group-a', body: 'not json' }
         ],
@@ -157,7 +153,7 @@ describe('#dlqEventsController', () => {
 
   describe('POST /animals/dlq-events', () => {
     test('Should ask the gateway to replay every message, then redirect with a success banner', async () => {
-      answerWith(() => servesJson({}))
+      answerWithJson({})
 
       const { statusCode, headers } = await server.inject({
         method: 'POST',
@@ -176,7 +172,7 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should ask the gateway to delete every message, then redirect with a success banner', async () => {
-      answerWith(() => servesJson({}))
+      answerWithJson({})
 
       const { headers } = await server.inject({
         method: 'POST',
@@ -194,7 +190,9 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should redirect with action-failed when the gateway refuses the call', async () => {
-      answerWith(() => refuses(503, 'Service Unavailable'))
+      answerWith(() =>
+        refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
+      )
 
       const { headers } = await server.inject({
         method: 'POST',
@@ -206,7 +204,7 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should reach the gateway for no unrecognised action, and redirect with invalid-action', async () => {
-      answerWith(() => servesJson({}))
+      answerWithJson({})
 
       const { headers } = await server.inject({
         method: 'POST',
@@ -219,7 +217,7 @@ describe('#dlqEventsController', () => {
     })
 
     test('Should reach the gateway for no missing action, and redirect with invalid-action', async () => {
-      answerWith(() => servesJson({}))
+      answerWithJson({})
 
       const { headers } = await server.inject({
         method: 'POST',

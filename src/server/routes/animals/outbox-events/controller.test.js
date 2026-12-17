@@ -180,7 +180,10 @@ describe('#outboxEventsController', () => {
     test('Should still render the events when the gateway refuses the dead-letter check', async () => {
       answerPerService({
         outboxEvents: servesJson([anEvent]),
-        deadLetterQueue: refuses(503, 'Service Unavailable')
+        deadLetterQueue: refuses(
+          statusCodes.serviceUnavailable,
+          'Service Unavailable'
+        )
       })
 
       const { result, statusCode } = await server.inject({
@@ -228,7 +231,10 @@ describe('#outboxEventsController', () => {
 
     test('Should answer 500 when the backend refuses the events call', async () => {
       answerPerService({
-        outboxEvents: refuses(503, 'Service Unavailable'),
+        outboxEvents: refuses(
+          statusCodes.serviceUnavailable,
+          'Service Unavailable'
+        ),
         deadLetterQueue: servesJson({ messages: [], approximate_count: 0 })
       })
 
@@ -293,19 +299,27 @@ describe('#outboxEventsController', () => {
         }
       ])
       expect(statusCode).toBe(statusCodes.redirectFound)
-      expect(headers.location).toContain('referenceNumber=')
-      expect(headers.location).toContain('replayed=1')
+      expect(headers.location).toBe(
+        '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123&replayed=1'
+      )
     })
 
     test('Should redirect with the replay failed when the backend refuses it', async () => {
-      answerPerService({ replay: refuses(500, 'Internal Server Error') })
+      answerPerService({
+        replay: refuses(
+          statusCodes.internalServerError,
+          'Internal Server Error'
+        )
+      })
 
       const { statusCode, headers } = await replayRequest(
         'referenceNumber=GBN-AG-26-ABC123'
       )
 
       expect(statusCode).toBe(statusCodes.redirectFound)
-      expect(headers.location).toContain('error=replay-failed')
+      expect(headers.location).toBe(
+        '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123&error=replay-failed'
+      )
     })
 
     test('Should reach the backend for no replay, and redirect with the reference missing, when none is given', async () => {
@@ -314,7 +328,7 @@ describe('#outboxEventsController', () => {
       const { statusCode, headers } = await replayRequest('')
 
       expect(statusCode).toBe(statusCodes.redirectFound)
-      expect(headers.location).toContain('error=missing-ref')
+      expect(headers.location).toBe('/animals/outbox-events?error=missing-ref')
       expect(calls()).toEqual([])
     })
   })
