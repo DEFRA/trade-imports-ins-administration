@@ -6,7 +6,11 @@ import {
   listen,
   portNobodyListensOn
 } from '#/test-helpers/local-http-server.js'
-import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
+import {
+  ecsError,
+  ecsLine,
+  recordCdpCheckedLines
+} from '#/test-helpers/ecs-log-lines.js'
 import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 import { authClient } from './auth-client.js'
 
@@ -70,26 +74,32 @@ describe('#authClient over the network', () => {
     )
   })
 
-  test('Should give up, and log the error naming the auth backend, when the auth service does not answer within the timeout', async () => {
+  test('Should give up, and log the timeout at error with the auth backend and the time it waited, when the auth service does not answer in time', async () => {
     await startAuthServiceAnswering(neverAnswer)
     config.set('tradeImportsAuthApi.timeoutMs', 50)
 
     const checked = authClient.checkSession('trace-1', 'sealed-1', {})
 
     await expect(checked).rejects.toMatchObject({ name: 'TimeoutError' })
-    expect(
-      ecsLog
-        .linesWithMessage(
-          'Failed to check a session: backend auth gave no answer within 50 ms'
-        )
-        .map((line) => ({
-          level: line['log.level'],
-          errorType: line.error.type
-        }))
-    ).toEqual([{ level: 'error', errorType: 'DOMException' }])
+    expect(ecsLog.lines()).toEqual([
+      ecsLine({
+        level: 'error',
+        message: 'Failed to check a session',
+        fields: {
+          event: { reason: 'no-answer-in-time' },
+          tenant: { message: 'backend auth, timeoutMs 50' },
+          error: {
+            type: 'DOMException',
+            message: 'The operation was aborted due to timeout',
+            code: DOMException.TIMEOUT_ERR,
+            stack_trace: expect.stringMatching(/^TimeoutError: /)
+          }
+        }
+      })
+    ])
   })
 
-  test('Should reject, and log the error naming the auth backend, when the auth service refuses the connection', async () => {
+  test('Should reject, and log the refused connection at error with the auth backend, when the auth service refuses the connection', async () => {
     config.set(
       'tradeImportsAuthApi.baseUrl',
       `http://127.0.0.1:${await portNobodyListensOn()}`
@@ -98,15 +108,19 @@ describe('#authClient over the network', () => {
     const checked = authClient.checkSession('trace-1', 'sealed-1', {})
 
     await expect(checked).rejects.toMatchObject({ name: 'TypeError' })
-    expect(
-      ecsLog
-        .linesWithMessage(
-          'Failed to check a session: backend auth could not be reached'
-        )
-        .map((line) => ({
-          level: line['log.level'],
-          errorCode: line.error.code
-        }))
-    ).toEqual([{ level: 'error', errorCode: 'ECONNREFUSED' }])
+    expect(ecsLog.lines()).toEqual([
+      ecsLine({
+        level: 'error',
+        message: 'Failed to check a session',
+        fields: {
+          event: { reason: 'unreachable' },
+          tenant: { message: 'backend auth' },
+          error: {
+            ...ecsError(new TypeError('fetch failed')),
+            code: 'ECONNREFUSED'
+          }
+        }
+      })
+    ])
   })
 })

@@ -1,10 +1,24 @@
 import { config } from '#/config/config.js'
 import { statusCodes } from '../constants/status-codes.js'
 import { createLogger } from '../helpers/logging/logger.js'
+import { eventFields, tenantFields } from '../helpers/logging/log-fields.js'
 import { urlUnder } from '../helpers/url-under.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const logger = createLogger()
+
+const AUTH_BACKEND = 'auth'
+
+const unansweredCheckFields = (err, timeoutMs) => {
+  const timedOut = err.name === 'TimeoutError'
+  return {
+    ...eventFields({ reason: timedOut ? 'no-answer-in-time' : 'unreachable' }),
+    ...tenantFields({
+      backend: AUTH_BACKEND,
+      timeoutMs: timedOut ? timeoutMs : undefined
+    })
+  }
+}
 
 const passedOnHeadersOf = (browserHeaders) => {
   const browserHeadersPassedOn = [
@@ -52,11 +66,10 @@ export const authClient = {
         }
       )
     } catch (err) {
-      const why =
-        err.name === 'TimeoutError'
-          ? `gave no answer within ${timeoutMs} ms`
-          : 'could not be reached'
-      logger.error({ err }, `Failed to check a session: backend auth ${why}`)
+      logger.error(
+        { err, ...unansweredCheckFields(err, timeoutMs) },
+        'Failed to check a session'
+      )
       throw err
     }
 
@@ -66,7 +79,7 @@ export const authClient = {
     }
     logAndThrowWhenRefused(response, {
       doing: 'Failed to check a session',
-      backend: 'auth'
+      backend: AUTH_BACKEND
     })
     return { isLive: true, session: await response.json() }
   }

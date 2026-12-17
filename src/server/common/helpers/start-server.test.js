@@ -53,8 +53,7 @@ describe('#startServer', () => {
         { level: 'info', message: 'Loaded 0 CA certificates' },
         {
           level: 'info',
-          message:
-            '/next/session not served: TRADE_IMPORTS_AUTH_URL and INS_PUBLIC_BASE_URL not set'
+          message: 'Session page not served, its settings are not set'
         },
         { level: 'info', message: SERVER_STARTED_MESSAGE }
       ])

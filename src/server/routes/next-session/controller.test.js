@@ -133,13 +133,13 @@ describe('#nextSessionController', () => {
   })
 
   test.each([
-    ['//evil.example', '"//evil.example"'],
-    ['administration', '"administration"'],
-    ['/administration/', '"/administration/"'],
-    ['/a b', '"/a b"'],
-    [`/${'x'.repeat(70)} y`, `"/${'x'.repeat(63)}"`]
+    ['//evil.example', '//evil.example'],
+    ['administration', 'administration'],
+    ['/administration/', '/administration/'],
+    ['/a b', '/a b'],
+    [`/${'x'.repeat(70)} y`, `/${'x'.repeat(63)}`]
   ])(
-    'Should leave a forwarded prefix of %s out of the return path, and log it at warn, cut to 64 characters',
+    'Should leave a forwarded prefix of %s out of the return path, and log it at warn in tenant.message, cut to 64 characters',
     async (forwardedPrefix, logged) => {
       const { headers } = await running.server.inject({
         method: 'GET',
@@ -149,14 +149,22 @@ describe('#nextSessionController', () => {
 
       expect({
         location: headers.location,
-        warned: ecsLog
-          .linesWithMessage(
-            `X-Forwarded-Prefix is not a path, left out of the return path: ${logged}`
-          )
-          .filter((line) => line['log.level'] === 'warn').length
+        warned: ecsLog.linesWithMessage(
+          'Forwarded prefix is not a path, left out of the return path'
+        )
       }).toEqual({
         location: signInUrlReturningTo('/next/session'),
-        warned: 1
+        warned: [
+          ecsLine({
+            level: 'warn',
+            message:
+              'Forwarded prefix is not a path, left out of the return path',
+            fields: {
+              event: { reason: 'forwarded-prefix-refused' },
+              tenant: { message: `forwardedPrefix ${logged}` }
+            }
+          })
+        ]
       })
     }
   )
@@ -216,7 +224,7 @@ describe('#nextSessionController switched off', () => {
   restoreConfigAfterEach(Object.keys(sessionPageSettings))
 
   test.each(Object.keys(sessionPageSettings))(
-    'Should answer 404 Not Found, and log the variable that sets it as missing, when %s is not set',
+    'Should answer 404 Not Found, and log the variable that sets it as missing in tenant.message, when %s is not set',
     async (key) => {
       const envVar = envVarNameOf(key)
       for (const [settingKey, value] of Object.entries(sessionPageSettings)) {
@@ -234,15 +242,18 @@ describe('#nextSessionController switched off', () => {
       expect({
         statusCode,
         logged: ecsLog.linesWithMessage(
-          `/next/session not served: ${envVar} not set`
+          'Session page not served, its settings are not set'
         )
       }).toEqual({
         statusCode: statusCodes.notFound,
         logged: [
           ecsLine({
             level: 'info',
-            message: `/next/session not served: ${envVar} not set`,
-            fields: { event: { reason: 'next-session-not-configured' } }
+            message: 'Session page not served, its settings are not set',
+            fields: {
+              event: { reason: 'next-session-not-configured' },
+              tenant: { message: `missingSettings ${envVar}` }
+            }
           })
         ]
       })
