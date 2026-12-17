@@ -5,6 +5,7 @@ import { statusCodes } from '../constants/status-codes.js'
 import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 import {
   ecsError,
+  ecsHttpRequest,
   ecsLine,
   recordEcsLogLines,
   recordingLogger
@@ -13,6 +14,7 @@ import {
 describe('#errors', () => {
   const running = useAuthDisabledServer()
   const ecsLog = recordEcsLogLines()
+  const failure = new Error('Mock error')
 
   beforeAll(() => {
     running.server.route({
@@ -23,6 +25,14 @@ describe('#errors', () => {
         throw Boom.boomify(new Error('Mock error'), {
           statusCode: Number(request.params.statusCode)
         })
+      }
+    })
+    running.server.route({
+      method: 'GET',
+      path: '/fails',
+      options: { auth: false },
+      handler: () => {
+        throw failure
       }
     })
   })
@@ -64,17 +74,28 @@ describe('#errors', () => {
     }
   )
 
-  test('Should log one error line for a request failing with an internal server error', async () => {
+  test('Should log one whole error line, with the trace id, the request fields, the status and the error, for a request failing with an internal server error', async () => {
     await running.server.inject({
       method: 'GET',
-      url: `/fails-with/${statusCodes.internalServerError}`
+      url: '/fails',
+      headers: { 'x-cdp-request-id': 'trace-1' }
     })
 
-    expect(ecsLog.linesWithMessage('Request failed')).toHaveLength(1)
-    expect(ecsLog.levelledMessages()).toContainEqual({
-      level: 'error',
-      message: 'Request failed'
-    })
+    expect(ecsLog.linesWithMessage('Request failed')).toEqual([
+      ecsLine({
+        level: 'error',
+        message: 'Request failed',
+        fields: {
+          trace: { id: 'trace-1' },
+          url: { path: '/fails' },
+          http: {
+            request: ecsHttpRequest(),
+            response: { status_code: statusCodes.internalServerError }
+          },
+          error: ecsError(failure)
+        }
+      })
+    ])
   })
 })
 

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { pino } from 'pino'
 
-import { recordLogsWrittenTo } from '#/test-helpers/ecs-log-lines.js'
+import { recordRequestLogFields } from '#/server/common/helpers/logging/request-log-fields.js'
+import {
+  ecsLine,
+  recordingLogger,
+  recordLogsWrittenTo
+} from '#/test-helpers/ecs-log-lines.js'
 
 vi.mock('@defra/cdp-auditing', () => ({ setAuditDestination: vi.fn() }))
 
@@ -66,5 +71,32 @@ describe('logger destination in pino-pretty format', () => {
     expect(logDestination).toBeDefined()
     expect(createLogger()[pino.symbols.streamSym]).toBe(logDestination)
     expect(setAuditDestination).toHaveBeenCalledWith(logDestination)
+  })
+})
+
+describe('loggerOptions', () => {
+  test('Should nest the request fields recorded for a child logger with the http fields the line carries', () => {
+    const logger = recordingLogger()
+    const requestLogger = logger.child({})
+    recordRequestLogFields(requestLogger, {
+      http: { request: { method: 'GET' } },
+      url: { path: '/page' }
+    })
+
+    requestLogger.info(
+      { http: { response: { status_code: 200 } } },
+      'Page shown'
+    )
+
+    expect(logger.entries).toEqual([
+      ecsLine({
+        level: 'info',
+        message: 'Page shown',
+        fields: {
+          http: { request: { method: 'GET' }, response: { status_code: 200 } },
+          url: { path: '/page' }
+        }
+      })
+    ])
   })
 })
