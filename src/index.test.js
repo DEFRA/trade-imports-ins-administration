@@ -95,4 +95,23 @@ describe('entry point', () => {
 
     expect(process.exitCode).toBe(1)
   })
+
+  test('logs an unhandled rejection with its error', async () => {
+    startServerMock.mockResolvedValue(undefined)
+    const lines = []
+    const rejection = new Error('boom')
+
+    onUnhandledRejection = await boot(() => recordLoggedLines(lines))
+    onUnhandledRejection(rejection)
+
+    expect(
+      lines.filter(({ message }) => message === 'Unhandled rejection')
+    ).toEqual([
+      ecsLine({
+        level: 'error',
+        message: 'Unhandled rejection',
+        fields: { error: ecsError(rejection) }
+      })
+    ])
+  })
 })
