@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 
 import { useAuthEnabledServer } from '#/test-helpers/use-auth-enabled-server.js'
 import { mockOidcConfig } from '#/test-helpers/mock-oidc-config.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 
 vi.mock('#/auth/get-oidc-config.js', () => ({
   getOidcConfig: vi.fn(() => Promise.resolve(mockOidcConfig))
@@ -24,7 +25,7 @@ describe('GET /signout', () => {
       }
     })
 
-    expect(statusCode).toBe(302)
+    expect(statusCode).toBe(statusCodes.redirectFound)
 
     const setCookie = headers['set-cookie'] ?? []
     const cookies = Array.isArray(setCookie) ? setCookie : [setCookie]

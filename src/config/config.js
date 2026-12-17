@@ -369,7 +369,42 @@ export const config = convict({
       default: 'http://localhost:8088',
       env: 'TRADE_IMPORTS_DYNAMICS_GATEWAY_URL'
     }
+  },
+  tradeImportsAuthApi: {
+    baseUrl: {
+      doc: 'INS auth service (trade-imports-auth) base URL, which checks the session /next/session shows. Unset, /next/session is not served.',
+      format: 'url',
+      nullable: true,
+      default: null,
+      env: 'TRADE_IMPORTS_AUTH_URL'
+    },
+    timeoutMs: {
+      doc: 'How long, in milliseconds, /next/session waits for the INS auth service to check a session before it answers 500.',
+      format: 'nat',
+      default: 5000,
+      env: 'TRADE_IMPORTS_AUTH_TIMEOUT_MS'
+    }
+  },
+  insPublic: {
+    baseUrl: {
+      doc: "INS's public base URL, the routing proxy's address, where /next/session sends a browser to sign in. Unset, /next/session is not served.",
+      format: 'url',
+      nullable: true,
+      default: null,
+      env: 'INS_PUBLIC_BASE_URL'
+    }
   }
 })
 
 config.validate({ allowed: 'strict' })
+
+/**
+ * The environment variable that sets a config key, as the schema above names it.
+ *
+ * @param {string} key - the key in dot notation, such as `insPublic.baseUrl`
+ * @returns {string | undefined} the variable's name, or undefined when no variable sets the key
+ */
+export const envVarNameOf = (key) =>
+  key
+    .split('.')
+    .reduce((node, part) => node._cvtProperties[part], config.getSchema()).env

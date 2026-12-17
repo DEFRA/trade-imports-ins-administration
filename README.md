@@ -10,6 +10,8 @@ Core delivery platform Node.js Frontend Template.
   - [Node.js](#nodejs)
 - [Server-side Caching](#server-side-caching)
 - [Redis](#redis)
+- [The session page](#the-session-page)
+- [The backends](#the-backends)
 - [Local Development](#local-development)
   - [Setup](#setup)
   - [Development](#development)
@@ -70,6 +72,32 @@ HTTPS_PROXY=...
 NO_PROXY=...
 
 No additional proxy configuration is required in the service.
+
+## The session page
+
+`GET /next/session` shows the INS session the `__Host-ins-session` cookie names: the user's name, organisation, approved
+roles and when the session was last used. Nothing links to it. It is served only when `TRADE_IMPORTS_AUTH_URL`, the INS
+auth service, and `INS_PUBLIC_BASE_URL`, the routing proxy's address, are both set. It needs no Defra ID sign-in.
+
+- It asks the auth service's `POST /sessions/checks`, passing on the cookie's value and the browser's `Sec-Fetch-Site`,
+  `Sec-Fetch-Mode`, `Sec-Fetch-Dest` and `Accept` headers as `Ins-Browser-Fetch-Site`, `Ins-Browser-Fetch-Mode`,
+  `Ins-Browser-Fetch-Dest` and `Ins-Browser-Accept`, so a page load moves the session's last-seen time on. Not under the
+  browser's names: Node's `fetch` sends its own `Sec-Fetch-Mode: cors`.
+- With no cookie, or a session the auth service refuses, it sends the browser to `/auth/next/sign-in` on
+  `INS_PUBLIC_BASE_URL`, returning to the page. Through the routing proxy the page is at
+  `/administration/next/session`: the proxy sends `X-Forwarded-Prefix: /administration`, and the page puts that prefix
+  back on the return path. A prefix that is not a path is left out, and logged.
+- It waits `TRADE_IMPORTS_AUTH_TIMEOUT_MS` (5 seconds by default) for the auth service, then answers 500 and logs it.
+
+## The backends
+
+- The animals and plants backends count their pages of notification reference numbers from 0, and so do the
+  notification pages' calls to them.
+- Replaying a notification asks the animals backend to publish its outbox events to SNS FIFO again, in aggregate version
+  order. The backend holds the outbox and changes nothing in it.
+- On the dead-letter queue page, "replay all" and "delete all" only start the work on the dynamics gateway: replay all
+  starts an SQS message move back to the source queue, and delete all purges the queue, which can take up to 60 seconds
+  to finish. Listing the queue sends no admin secret.
 
 ## Local Development
 
