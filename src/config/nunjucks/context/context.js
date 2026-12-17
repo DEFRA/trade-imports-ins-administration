@@ -42,7 +42,7 @@ export async function context(request) {
       logger.error(
         {
           err: error,
-          ...tenantFields({ manifestName: path.basename(manifestPath) })
+          ...tenantFields({ manifestPath })
         },
         'Asset manifest could not be read, falling back to unhashed asset paths'
       )

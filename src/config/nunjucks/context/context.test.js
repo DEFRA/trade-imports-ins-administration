@@ -135,7 +135,7 @@ describe('context and cache', () => {
         await contextImport.context(mockRequest)
       })
 
-      test('Should log the read failure with its cause and the manifest file name, without the path', () => {
+      test('Should log the read failure with its cause and the manifest path', () => {
         expect(ecsLog.lines()).toEqual([
           ecsLine({
             level: 'error',
@@ -147,7 +147,11 @@ describe('context and cache', () => {
                 message: expect.any(String),
                 stack_trace: expect.stringMatching(/^SyntaxError: /)
               },
-              tenant: { message: 'manifestName manifest.json' }
+              tenant: {
+                message: expect.stringMatching(
+                  /^manifestPath \/.+\/\.public\/\.vite\/manifest\.json$/
+                )
+              }
             }
           })
         ])
