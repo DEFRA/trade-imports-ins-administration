@@ -2,11 +2,7 @@ import { vi } from 'vitest'
 
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-import {
-  refuses,
-  servesJson,
-  useBackendAnswers
-} from '#/test-helpers/backend-answers.js'
+import { refuses, useBackendAnswers } from '#/test-helpers/backend-answers.js'
 import {
   recordModuleLoggerInfo,
   recordModuleLoggerWarn
@@ -14,8 +10,8 @@ import {
 import {
   restoreConfigAfterEach,
   setConfigForDescribe
-} from '#/test-helpers/restore-config-after-each.js'
-import { config } from '#/config/config.js'
+} from '#/test-helpers/test-config.js'
+import { config, envVarNameOf } from '#/config/config.js'
 
 vi.mock('#/config/config.js', async (importOriginal) => {
   const { authDisabledConfig } =
@@ -55,7 +51,7 @@ const signInUrlReturningTo = (returnPath) =>
 describe('#nextSessionController', () => {
   let server
   setConfigForDescribe(sessionPageSettings)
-  const { answerWith, calls, headersOf } = useBackendAnswers()
+  const { answerWith, answerWithJson, calls, headersOf } = useBackendAnswers()
   const info = recordModuleLoggerInfo()
   const warnings = recordModuleLoggerWarn()
 
@@ -69,7 +65,7 @@ describe('#nextSessionController', () => {
   })
 
   test('Should show the live session, and ask the auth service with the session cookie and the browser headers that tell a page load', async () => {
-    answerWith(() => servesJson(lukeAtTheRebels))
+    answerWithJson(lukeAtTheRebels)
 
     const { result, statusCode, headers } = await server.inject({
       method: 'GET',
@@ -101,7 +97,7 @@ describe('#nextSessionController', () => {
   })
 
   test('Should pass on no browser header the browser did not send', async () => {
-    answerWith(() => servesJson(lukeAtTheRebels))
+    answerWithJson(lukeAtTheRebels)
 
     await server.inject({
       method: 'GET',
@@ -233,12 +229,10 @@ describe('#nextSessionController switched off', () => {
   const info = recordModuleLoggerInfo()
   restoreConfigAfterEach(Object.keys(sessionPageSettings))
 
-  test.each([
-    ['tradeImportsAuthApi.baseUrl', 'TRADE_IMPORTS_AUTH_URL'],
-    ['insPublic.baseUrl', 'INS_PUBLIC_BASE_URL']
-  ])(
-    'Should answer 404 Not Found, and log the setting missing, when %s is not set',
-    async (key, envVar) => {
+  test.each(Object.keys(sessionPageSettings))(
+    'Should answer 404 Not Found, and log the variable that sets it as missing, when %s is not set',
+    async (key) => {
+      const envVar = envVarNameOf(key)
       for (const [settingKey, value] of Object.entries(sessionPageSettings)) {
         config.set(settingKey, settingKey === key ? null : value)
       }

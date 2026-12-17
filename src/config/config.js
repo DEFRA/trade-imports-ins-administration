@@ -397,3 +397,14 @@ export const config = convict({
 })
 
 config.validate({ allowed: 'strict' })
+
+/**
+ * The environment variable that sets a config key, as the schema above names it.
+ *
+ * @param {string} key - the key in dot notation, such as `insPublic.baseUrl`
+ * @returns {string | undefined} the variable's name, or undefined when no variable sets the key
+ */
+export const envVarNameOf = (key) =>
+  key
+    .split('.')
+    .reduce((node, part) => node._cvtProperties[part], config.getSchema()).env
