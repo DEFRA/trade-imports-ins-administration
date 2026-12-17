@@ -11,6 +11,7 @@ Core delivery platform Node.js Frontend Template.
 - [Server-side Caching](#server-side-caching)
 - [Redis](#redis)
 - [The session page](#the-session-page)
+- [The backends](#the-backends)
 - [Local Development](#local-development)
   - [Setup](#setup)
   - [Development](#development)
@@ -87,6 +88,16 @@ auth service, and `INS_PUBLIC_BASE_URL`, the routing proxy's address, are both s
   `/administration/next/session`: the proxy sends `X-Forwarded-Prefix: /administration`, and the page puts that prefix
   back on the return path. A prefix that is not a path is left out, and logged.
 - It waits `TRADE_IMPORTS_AUTH_TIMEOUT_MS` (5 seconds by default) for the auth service, then answers 500 and logs it.
+
+## The backends
+
+- The animals and plants backends count their pages of notification reference numbers from 0, and so do the
+  notification pages' calls to them.
+- Replaying a notification asks the animals backend to publish its outbox events to SNS FIFO again, in aggregate version
+  order. The backend holds the outbox and changes nothing in it.
+- On the dead-letter queue page, "replay all" and "delete all" only start the work on the dynamics gateway: replay all
+  starts an SQS message move back to the source queue, and delete all purges the queue, which can take up to 60 seconds
+  to finish. Listing the queue sends no admin secret.
 
 ## Local Development
 

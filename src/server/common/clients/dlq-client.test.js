@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { dlqClient } from './dlq-client.js'
 
 const mockLoggerError = vi.fn()
@@ -74,19 +75,20 @@ describe('#dlqClient', () => {
     test('Should throw when the list request fails', async () => {
       fetch.mockResolvedValueOnce({
         ok: false,
-        status: 500,
+        status: statusCodes.internalServerError,
         statusText: 'Internal Server Error'
       })
 
       await expect(dlqClient.list(traceId)).rejects.toMatchObject({
         message: 'Failed to list DLQ messages',
-        status: 500
+        status: statusCodes.internalServerError
       })
       expect(mockLoggerError).toHaveBeenCalledTimes(1)
       expect(mockLoggerError).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Failed to list DLQ messages: 500 Internal Server Error'
-        )
+        {
+          http: { response: { status_code: statusCodes.internalServerError } }
+        },
+        'Failed to list DLQ messages: backend dynamics-gateway answered 500 Internal Server Error'
       )
     })
   })
@@ -113,19 +115,18 @@ describe('#dlqClient', () => {
     test('Should throw when replay-all fails', async () => {
       fetch.mockResolvedValueOnce({
         ok: false,
-        status: 401,
+        status: statusCodes.unauthorized,
         statusText: 'Unauthorized'
       })
 
       await expect(dlqClient.replayAll(traceId)).rejects.toMatchObject({
         message: 'Failed to start DLQ replay-all',
-        status: 401
+        status: statusCodes.unauthorized
       })
       expect(mockLoggerError).toHaveBeenCalledTimes(1)
       expect(mockLoggerError).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Failed to start DLQ replay-all: 401 Unauthorized'
-        )
+        { http: { response: { status_code: statusCodes.unauthorized } } },
+        'Failed to start DLQ replay-all: backend dynamics-gateway answered 401 Unauthorized'
       )
     })
   })
@@ -152,19 +153,20 @@ describe('#dlqClient', () => {
     test('Should throw when delete-all fails', async () => {
       fetch.mockResolvedValueOnce({
         ok: false,
-        status: 500,
+        status: statusCodes.internalServerError,
         statusText: 'Internal Server Error'
       })
 
       await expect(dlqClient.deleteAll(traceId)).rejects.toMatchObject({
         message: 'Failed to start DLQ delete-all',
-        status: 500
+        status: statusCodes.internalServerError
       })
       expect(mockLoggerError).toHaveBeenCalledTimes(1)
       expect(mockLoggerError).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'Failed to start DLQ delete-all: 500 Internal Server Error'
-        )
+        {
+          http: { response: { status_code: statusCodes.internalServerError } }
+        },
+        'Failed to start DLQ delete-all: backend dynamics-gateway answered 500 Internal Server Error'
       )
     })
   })

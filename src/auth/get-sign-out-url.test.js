@@ -1,6 +1,6 @@
 import { config } from '#/config/config.js'
 import { getSignOutUrl } from './get-sign-out-url.js'
-import { restoreConfigAfterEach } from '#/test-helpers/restore-config-after-each.js'
+import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 
 const DEFAULT_CONFIG = {
   'defraId.browserFacingHostnameRewrite.enabled': true,

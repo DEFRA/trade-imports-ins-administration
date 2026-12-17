@@ -5,7 +5,6 @@ import { urlUnder } from '../helpers/url-under.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const logger = createLogger()
-const BACKEND = 'auth'
 
 const passedOnHeadersOf = (browserHeaders) => {
   const browserHeadersPassedOn = [
@@ -55,12 +54,9 @@ export const authClient = {
     } catch (err) {
       const why =
         err.name === 'TimeoutError'
-          ? `no answer within ${timeoutMs} ms`
-          : 'the auth service could not be reached'
-      logger.error(
-        { err, backend: BACKEND, traceId },
-        `Failed to check a session: ${why}`
-      )
+          ? `gave no answer within ${timeoutMs} ms`
+          : 'could not be reached'
+      logger.error({ err }, `Failed to check a session: backend auth ${why}`)
       throw err
     }
 
@@ -70,8 +66,7 @@ export const authClient = {
     }
     logAndThrowWhenRefused(response, {
       doing: 'Failed to check a session',
-      backend: BACKEND,
-      traceId
+      backend: 'auth'
     })
     return { isLive: true, session: await response.json() }
   }

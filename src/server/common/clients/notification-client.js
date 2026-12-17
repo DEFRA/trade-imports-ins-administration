@@ -1,69 +1,49 @@
 import { config } from '#/config/config.js'
 import { urlUnder } from '../helpers/url-under.js'
+import { ANIMALS_ADMIN_SECRET_HEADER } from './animals-admin-secret-header.js'
+import {
+  adminCallHeaders,
+  journeyNotificationsClient,
+  requireUserId
+} from './journey-notifications-client.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
-const tradeImportsAnimalsBackendUrl = config.get(
-  'tradeImportsAnimalsBackendApi.baseUrl'
-)
-const tracingHeader = config.get('tracing.header')
-const adminSecret = config.get('tradeImportsAnimalsAdminSecret')
-const BACKEND = 'animals-backend'
-const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
+const animalsBackend = {
+  baseUrl: config.get('tradeImportsAnimalsBackendApi.baseUrl'),
+  adminSecretHeader: ANIMALS_ADMIN_SECRET_HEADER,
+  adminSecret: config.get('tradeImportsAnimalsAdminSecret'),
+  backend: 'animals-backend'
+}
 
 export const notificationClient = {
-  /**
-   * Retrieves a page of notification reference numbers from the backend
-   * (ReferenceNumberPageResponse: { content, page, size, numberOfElements,
-   * totalElements, totalPages }). `page` is 0-based to match the backend.
-   */
-  async getAllReferenceNumbers(traceId, { page = 0 } = {}) {
-    const url = new URL(
-      urlUnder(
-        tradeImportsAnimalsBackendUrl,
-        `/notifications/reference-numbers`
-      )
-    )
-    url.searchParams.set('page', page)
-
-    const response = await fetch(url.toString(), {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        [tracingHeader]: traceId
-      }
-    })
-
-    logAndThrowWhenRefused(response, {
-      doing: 'Failed to get all notification reference numbers',
-      backend: BACKEND,
-      traceId
-    })
-
-    return response.json()
-  },
+  ...journeyNotificationsClient(animalsBackend),
 
   /**
-   * Retrieves all outbox events for a notification reference number
+   * Gets every outbox event of one notification.
+   *
+   * @param {string} referenceNumber - the notification's reference number
+   * @param {string} traceId - the request's trace id
+   * @returns {Promise<object[]>}
+   * @throws {Error} carrying the status, when the backend refuses the call
    */
   async getOutboxEvents(referenceNumber, traceId) {
     const response = await fetch(
       urlUnder(
-        tradeImportsAnimalsBackendUrl,
+        animalsBackend.baseUrl,
         `/notifications/${encodeURIComponent(referenceNumber)}/outbox-events`
       ),
       {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
-          [tracingHeader]: traceId
+          [config.get('tracing.header')]: traceId
         }
       }
     )
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to get outbox events',
-      backend: BACKEND,
-      traceId,
+      backend: animalsBackend.backend,
       referenceNumbers: [referenceNumber]
     })
 
@@ -71,96 +51,32 @@ export const notificationClient = {
   },
 
   /**
-   * Re-publishes all outbox events for a notification to SNS FIFO in aggregate version order.
-   * The backend is authoritative — the outbox is read-only and no data is mutated.
+   * Asks the animals backend to publish a notification's outbox events again.
+   *
+   * @param {string} referenceNumber - the notification's reference number
+   * @param {string} traceId - the request's trace id
+   * @param {string} userId - the operator's user id
+   * @returns {Promise<{eventsReplayed: number}>}
+   * @throws {Error} without a user id, or carrying the status when the backend refuses the call
    */
   async replay(referenceNumber, traceId, userId) {
-    if (!userId) {
-      throw new Error('userId is required to replay notifications')
-    }
+    requireUserId(userId, 'replay notifications')
 
     const response = await fetch(
       urlUnder(
-        tradeImportsAnimalsBackendUrl,
+        animalsBackend.baseUrl,
         `/notifications/${encodeURIComponent(referenceNumber)}/replay`
       ),
       {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          [tracingHeader]: traceId,
-          'User-Id': userId,
-          [ADMIN_SECRET_HEADER]: adminSecret
-        }
+        headers: adminCallHeaders(animalsBackend, traceId, userId)
       }
     )
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to replay outbox events',
-      backend: BACKEND,
-      traceId,
+      backend: animalsBackend.backend,
       referenceNumbers: [referenceNumber]
-    })
-
-    return response.json()
-  },
-
-  /**
-   * Deletes notifications from the backend by reference numbers
-   */
-  async delete(referenceNumbers, traceId, userId) {
-    if (!userId) {
-      throw new Error('userId is required to delete notifications')
-    }
-
-    const response = await fetch(
-      urlUnder(tradeImportsAnimalsBackendUrl, `/notifications`),
-      {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          [tracingHeader]: traceId,
-          'User-Id': userId,
-          [ADMIN_SECRET_HEADER]: adminSecret
-        },
-        body: JSON.stringify(referenceNumbers)
-      }
-    )
-
-    logAndThrowWhenRefused(response, {
-      doing: 'Failed to delete notifications',
-      backend: BACKEND,
-      traceId,
-      referenceNumbers
-    })
-  },
-
-  /**
-   * Deletes every notification from the backend, returning how many went
-   * (DeleteAllResponse: { notificationsDeleted })
-   */
-  async deleteAll(traceId, userId) {
-    if (!userId) {
-      throw new Error('userId is required to delete notifications')
-    }
-
-    const response = await fetch(
-      urlUnder(tradeImportsAnimalsBackendUrl, `/notifications/all`),
-      {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-          [tracingHeader]: traceId,
-          'User-Id': userId,
-          [ADMIN_SECRET_HEADER]: adminSecret
-        }
-      }
-    )
-
-    logAndThrowWhenRefused(response, {
-      doing: 'Failed to delete all notifications',
-      backend: BACKEND,
-      traceId
     })
 
     return response.json()

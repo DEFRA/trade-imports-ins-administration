@@ -2,7 +2,7 @@ import { afterEach, beforeEach } from 'vitest'
 
 import { config } from '#/config/config.js'
 import { createServer } from '#/server/server.js'
-import { restoreConfigAfterEach } from './restore-config-after-each.js'
+import { restoreConfigAfterEach } from './test-config.js'
 
 /**
  * Starts a server with auth enabled before each test of the enclosing

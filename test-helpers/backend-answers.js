@@ -8,11 +8,12 @@ const fetchMock = createFetchMock(vi)
  * the requests that reached it. Call it inside the describe.
  *
  * `answerWith` takes a function of the request and returns what the network
- * answers; `calls` lists each request's method and URL in the order they were
- * made; `payloadOf` reads one request's JSON body; `headersOf` reads one
- * request's headers, their names in lower case.
+ * answers; `answerWithJson` answers every request with one JSON body and 200;
+ * `calls` lists each request's method and URL in the order they were made;
+ * `payloadOf` reads one request's JSON body; `headersOf` reads one request's
+ * headers, their names in lower case.
  *
- * @returns {{answerWith: (answerFor: (request: Request) => unknown) => void, calls: () => {method: string, url: string}[], payloadOf: (index: number) => Promise<unknown>, headersOf: (index: number) => Record<string, string>}}
+ * @returns {{answerWith: (answerFor: (request: Request) => unknown) => void, answerWithJson: (body: unknown) => void, calls: () => {method: string, url: string}[], payloadOf: (index: number) => Promise<unknown>, headersOf: (index: number) => Record<string, string>}}
  */
 export const useBackendAnswers = () => {
   fetchMock.enableMocks()
@@ -27,6 +28,7 @@ export const useBackendAnswers = () => {
 
   return {
     answerWith: (answerFor) => fetchMock.mockResponse(answerFor),
+    answerWithJson: (body) => fetchMock.mockResponse(() => servesJson(body)),
     calls: () =>
       fetchMock
         .requests()
@@ -47,6 +49,24 @@ export const servesJson = (value) => ({
   body: JSON.stringify(value),
   status: 200,
   headers: { 'Content-Type': 'application/json' }
+})
+
+/**
+ * A journey backend's page of notification reference numbers: the first page of
+ * 25, holding every reference number given, unless overridden.
+ *
+ * @param {string[]} content - the page's reference numbers
+ * @param {{page?: number, size?: number, numberOfElements?: number, totalElements?: number, totalPages?: number}} [overrides]
+ * @returns {{content: string[], page: number, size: number, numberOfElements: number, totalElements: number, totalPages: number}}
+ */
+export const referenceNumberPage = (content, overrides = {}) => ({
+  content,
+  page: 0,
+  size: 25,
+  numberOfElements: content.length,
+  totalElements: content.length,
+  totalPages: content.length > 0 ? 1 : 0,
+  ...overrides
 })
 
 /**

@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+
 /**
  * Starts a Node HTTP server listening on 127.0.0.1.
  *
@@ -19,4 +21,17 @@ export const listen = async (server, port = 0) => {
 export const close = (server) => {
   server.closeAllConnections()
   return new Promise((resolve) => server.close(resolve))
+}
+
+/**
+ * Finds a 127.0.0.1 port that was free a moment ago, by listening on it and
+ * closing it again.
+ *
+ * @returns {Promise<number>} a port nothing listens on
+ */
+export const portNobodyListensOn = async () => {
+  const server = createServer()
+  const port = await listen(server)
+  await close(server)
+  return port
 }

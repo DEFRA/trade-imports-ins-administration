@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 
 import { config } from '#/config/config.js'
-import { restoreConfigAfterEach } from '#/test-helpers/restore-config-after-each.js'
+import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 import { getOidcConfig } from './get-oidc-config.js'
 
 const wreckGetMock = vi.hoisted(() => vi.fn())

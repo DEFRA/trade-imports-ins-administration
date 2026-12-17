@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { notificationClient } from './notification-client.js'
 
 const mockLoggerError = vi.fn()
@@ -118,7 +119,7 @@ describe('#notificationClient', () => {
       test('Should throw an error when getAllReferenceNumbers request fails', async () => {
         fetch.mockResolvedValueOnce({
           ok: false,
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
@@ -126,7 +127,7 @@ describe('#notificationClient', () => {
           notificationClient.getAllReferenceNumbers(traceId)
         ).rejects.toMatchObject({
           message: 'Failed to get all notification reference numbers',
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
@@ -176,7 +177,7 @@ describe('#notificationClient', () => {
       test('Should throw an error when delete request fails', async () => {
         fetch.mockResolvedValueOnce({
           ok: false,
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
@@ -185,7 +186,7 @@ describe('#notificationClient', () => {
           notificationClient.delete(['GBN-AG-26-ABC123'], traceId, userId)
         ).rejects.toMatchObject({
           message: 'Failed to delete notifications',
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
@@ -237,7 +238,7 @@ describe('#notificationClient', () => {
       test('Should throw an error carrying the status', async () => {
         fetch.mockResolvedValueOnce({
           ok: false,
-          status: 401,
+          status: statusCodes.unauthorized,
           statusText: 'Unauthorized'
         })
 
@@ -245,7 +246,7 @@ describe('#notificationClient', () => {
           notificationClient.deleteAll(traceId, userId)
         ).rejects.toMatchObject({
           message: 'Failed to delete all notifications',
-          status: 401,
+          status: statusCodes.unauthorized,
           statusText: 'Unauthorized'
         })
 
@@ -301,7 +302,7 @@ describe('#notificationClient', () => {
       test('Should throw an error with status and statusText', async () => {
         fetch.mockResolvedValueOnce({
           ok: false,
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
@@ -309,7 +310,7 @@ describe('#notificationClient', () => {
           notificationClient.replay(referenceNumber, traceId, userId)
         ).rejects.toMatchObject({
           message: 'Failed to replay outbox events',
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
@@ -362,7 +363,7 @@ describe('#notificationClient', () => {
       test('Should throw an error when getOutboxEvents request fails', async () => {
         fetch.mockResolvedValueOnce({
           ok: false,
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
@@ -370,7 +371,7 @@ describe('#notificationClient', () => {
           notificationClient.getOutboxEvents('DRAFT.IMP.2026.abc123', traceId)
         ).rejects.toMatchObject({
           message: 'Failed to get outbox events',
-          status: 500,
+          status: statusCodes.internalServerError,
           statusText: 'Internal Server Error'
         })
 
