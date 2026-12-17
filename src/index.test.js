@@ -1,117 +1,149 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
+import { config } from '#/config/config.js'
 import {
   ecsError,
   ecsLine,
-  recordLogsWrittenTo
+  recordEcsLogLines
 } from '#/test-helpers/ecs-log-lines.js'
+import { holdPort } from '#/test-helpers/hold-port.js'
+import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 
-const startServerMock = vi.hoisted(() => vi.fn())
+const PORT = 3096
+const FIRST_BOOT_TIMEOUT_MS = 20_000
 
-vi.mock('#/server/common/helpers/start-server.js', () => ({
-  startServer: startServerMock
+const wreckGetMock = vi.hoisted(() => vi.fn())
+
+vi.mock('@hapi/wreck', () => ({
+  default: { get: wreckGetMock }
 }))
 
-const boot = async (beforeImport = async () => {}) => {
-  const listenersBefore = process.listeners('unhandledRejection')
-  vi.resetModules()
-  await beforeImport()
-  await import('./index.js')
-  return process
-    .listeners('unhandledRejection')
-    .find((listener) => !listenersBefore.includes(listener))
+let bootCount = 0
+
+const bootEntryPoint = () => {
+  bootCount += 1
+  return import(/* @vite-ignore */ `./index.js?boot=${bootCount}`)
 }
 
-const recordLoggedLines = async (lines) => {
-  const { config } = await import('#/config/config.js')
-  config.set('log.enabled', true)
-  const { logDestination } = await import('#/server/plugins/logger-options.js')
-  recordLogsWrittenTo(logDestination, lines)
+const settledCheckOf = (promise) => {
+  let settled = false
+  const markSettled = () => {
+    settled = true
+  }
+  promise.then(markSettled, markSettled)
+  return () => settled
 }
 
-describe('entry point', () => {
+const runTimersUntilSettled = async (promise) => {
+  const hasSettled = settledCheckOf(promise)
+  while (!hasSettled()) {
+    await vi.advanceTimersToNextTimerAsync()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  return promise
+}
+
+describe('entry point', { timeout: FIRST_BOOT_TIMEOUT_MS }, () => {
+  restoreConfigAfter(['port', 'auth.enabled'])
+  const ecsLog = recordEcsLogLines()
   const originalExitCode = process.exitCode
-  let onUnhandledRejection
+  let listenersBefore
+  let releasePort
+  let exit
 
-  afterEach(() => {
-    process.off('unhandledRejection', onUnhandledRejection)
+  const addedUnhandledRejectionListeners = () =>
+    process
+      .listeners('unhandledRejection')
+      .filter((listener) => !listenersBefore.includes(listener))
+
+  const unhandledRejectionListener = () =>
+    addedUnhandledRejectionListeners().at(0)
+
+  beforeEach(async () => {
+    listenersBefore = process.listeners('unhandledRejection')
+    exit = vi.spyOn(process, 'exit').mockImplementation(() => {})
+    config.set('port', PORT)
+    config.set('auth.enabled', false)
+    releasePort = await holdPort(PORT)
+  })
+
+  afterEach(async () => {
+    for (const listener of addedUnhandledRejectionListeners()) {
+      process.off('unhandledRejection', listener)
+    }
     process.exitCode = originalExitCode
+    vi.useRealTimers()
     vi.restoreAllMocks()
+    await releasePort()
   })
 
-  test('exits with code 1 when the server fails to start', async () => {
-    const exit = vi.spyOn(process, 'exit').mockImplementation(() => {})
-    startServerMock.mockRejectedValue(
-      new Error('Could not reach the OIDC provider')
-    )
+  describe('when the server cannot listen on its port', () => {
+    test('exits with code 1', async () => {
+      await bootEntryPoint()
 
-    onUnhandledRejection = await boot()
-
-    expect(exit).toHaveBeenCalledWith(1)
-  })
-
-  test('logs a start failure already logged where it was raised without its error', async () => {
-    vi.spyOn(process, 'exit').mockImplementation(() => {})
-    const lines = []
-
-    onUnhandledRejection = await boot(async () => {
-      await recordLoggedLines(lines)
-      const { markErrorLogged } =
-        await import('#/server/common/helpers/logging/logged-error.js')
-      startServerMock.mockRejectedValue(
-        markErrorLogged(new Error('OIDC discovery failed'))
-      )
+      expect(exit).toHaveBeenCalledWith(1)
     })
 
-    expect(
-      lines.filter(({ message }) => message === 'Server failed to start')
-    ).toEqual([ecsLine({ level: 'error', message: 'Server failed to start' })])
+    test('logs the start failure with its error', async () => {
+      const addressInUse = Object.assign(
+        new Error(
+          `listen EADDRINUSE: address already in use ${config.get('host')}:${PORT}`
+        ),
+        { code: 'EADDRINUSE' }
+      )
+
+      await bootEntryPoint()
+
+      expect(ecsLog.linesWithMessage('Server failed to start')).toEqual([
+        ecsLine({
+          level: 'error',
+          message: 'Server failed to start',
+          fields: { error: ecsError(addressInUse) }
+        })
+      ])
+    })
   })
 
-  test('logs a start failure not yet logged with its error', async () => {
-    vi.spyOn(process, 'exit').mockImplementation(() => {})
-    const lines = []
-    const startFailure = new Error('Could not reach the OIDC provider')
-    startServerMock.mockRejectedValue(startFailure)
+  describe('when Defra ID refuses every OIDC discovery request', () => {
+    test('logs the start failure, already logged where it was raised, without its error', async () => {
+      config.set('auth.enabled', true)
+      vi.useFakeTimers({ toFake: ['setTimeout'] })
+      wreckGetMock.mockRejectedValue(
+        Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3007'), {
+          code: 'ECONNREFUSED'
+        })
+      )
 
-    onUnhandledRejection = await boot(() => recordLoggedLines(lines))
+      await runTimersUntilSettled(bootEntryPoint())
 
-    expect(
-      lines.filter(({ message }) => message === 'Server failed to start')
-    ).toEqual([
-      ecsLine({
-        level: 'error',
-        message: 'Server failed to start',
-        fields: { error: ecsError(startFailure) }
-      })
-    ])
+      expect(ecsLog.linesWithMessage('Server failed to start')).toEqual([
+        ecsLine({ level: 'error', message: 'Server failed to start' })
+      ])
+    })
   })
 
-  test('marks the process as failed on an unhandled rejection', async () => {
-    startServerMock.mockResolvedValue(undefined)
+  describe('on an unhandled rejection', () => {
+    test('marks the process as failed', async () => {
+      await bootEntryPoint()
 
-    onUnhandledRejection = await boot()
-    onUnhandledRejection(new Error('boom'))
+      unhandledRejectionListener()(new Error('boom'))
 
-    expect(process.exitCode).toBe(1)
-  })
+      expect(process.exitCode).toBe(1)
+    })
 
-  test('logs an unhandled rejection with its error', async () => {
-    startServerMock.mockResolvedValue(undefined)
-    const lines = []
-    const rejection = new Error('boom')
+    test('logs the rejection with its error', async () => {
+      const rejection = new Error('boom')
+      await bootEntryPoint()
 
-    onUnhandledRejection = await boot(() => recordLoggedLines(lines))
-    onUnhandledRejection(rejection)
+      unhandledRejectionListener()(rejection)
 
-    expect(
-      lines.filter(({ message }) => message === 'Unhandled rejection')
-    ).toEqual([
-      ecsLine({
-        level: 'error',
-        message: 'Unhandled rejection',
-        fields: { error: ecsError(rejection) }
-      })
-    ])
+      expect(ecsLog.linesWithMessage('Unhandled rejection')).toEqual([
+        ecsLine({
+          level: 'error',
+          message: 'Unhandled rejection',
+          fields: { error: ecsError(rejection) }
+        })
+      ])
+    })
   })
 })

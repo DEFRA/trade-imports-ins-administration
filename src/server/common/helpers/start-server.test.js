@@ -1,21 +1,13 @@
-import net from 'node:net'
-
 import { config } from '#/config/config.js'
 import { startServer } from './start-server.js'
 import { statusCodes } from '../constants/status-codes.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 import { useAuthDisabled } from '#/test-helpers/use-auth-disabled.js'
 import { ecsLine, recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
+import { holdPort } from '#/test-helpers/hold-port.js'
 
 const PORT = 3097
 const SERVER_STARTED_MESSAGE = 'Server started successfully'
-
-const holdPort = (port) =>
-  new Promise((resolve, reject) => {
-    const holder = net.createServer()
-    holder.once('error', reject)
-    holder.listen(port, () => resolve(holder))
-  })
 
 describe('#startServer', () => {
   useAuthDisabled()
@@ -76,15 +68,13 @@ describe('#startServer', () => {
   })
 
   describe('When the port is already held', () => {
-    let holder
+    let releasePort
 
     beforeEach(async () => {
-      holder = await holdPort(PORT)
+      releasePort = await holdPort(PORT)
     })
 
-    afterEach(async () => {
-      await new Promise((resolve) => holder.close(resolve))
-    })
+    afterEach(() => releasePort())
 
     test('Should reject with the address-in-use error', async () => {
       await expect(startServer()).rejects.toMatchObject({
