@@ -91,7 +91,7 @@ describe('#authClient over the network', () => {
           error: {
             type: 'DOMException',
             message: 'The operation was aborted due to timeout',
-            code: DOMException.TIMEOUT_ERR,
+            code: String(DOMException.TIMEOUT_ERR),
             stack_trace: expect.stringMatching(/^TimeoutError: /)
           }
         }

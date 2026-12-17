@@ -8,6 +8,7 @@ import {
   mergeLineFields,
   responseStatusFields
 } from '#/server/common/helpers/logging/log-fields.js'
+import { hasLogValue } from '#/server/common/helpers/logging/named-values-text.js'
 import { requestLogFieldsOf } from '#/server/common/helpers/logging/request-log-fields.js'
 
 const logConfig = config.get('log')
@@ -28,7 +29,7 @@ const errorFieldsOf = (err, ecsError) => {
   return {
     ...ecsError,
     stack_trace: stdSerializers.err(err).stack,
-    ...(code === undefined ? {} : { code })
+    ...(hasLogValue(code) ? { code: String(code) } : {})
   }
 }
 

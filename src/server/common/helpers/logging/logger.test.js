@@ -43,6 +43,31 @@ describe('createLogger', () => {
     })
   })
 
+  test('Should write a numeric err code as the ECS error code text', () => {
+    const err = Object.assign(new Error('The operation was aborted'), {
+      code: 23
+    })
+
+    createLogger().warn({ err }, 'Call timed out')
+
+    expect(ecsLog.lines()[0].error.code).toBe('23')
+  })
+
+  test.each([[null], ['']])(
+    'Should write an err whose code is %o as the ECS error with no code',
+    (code) => {
+      const err = Object.assign(new Error('upstream refused'), { code })
+
+      createLogger().warn({ err }, 'Save refused')
+
+      expect(ecsLog.lines()[0].error).toEqual({
+        type: 'Error',
+        message: 'upstream refused',
+        stack_trace: expect.stringMatching(/^Error: upstream refused\n/)
+      })
+    }
+  )
+
   const errorWithCause = () =>
     new Error('Save refused', {
       cause: Object.assign(new Error('socket hang up'), { code: 'ECONNRESET' })
