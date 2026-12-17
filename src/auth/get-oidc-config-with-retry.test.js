@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import { getOidcConfigWithRetry } from './get-oidc-config-with-retry.js'
 import { config } from '#/config/config.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
+import { isErrorLogged } from '#/server/common/helpers/logging/logged-error.js'
 import {
   ecsError,
   ecsLine,
@@ -92,7 +93,7 @@ describe('getOidcConfigWithRetry', () => {
     ])
   })
 
-  test('gives up only after the full 1s, 2s and 4s backoff, logs the discovery URL and final attempt, and throws an error', async () => {
+  test('gives up only after the full 1s, 2s and 4s backoff, logs the discovery URL and final attempt, and throws an error, marked as logged', async () => {
     wreckGetMock.mockRejectedValue(timedOut())
 
     const result = getOidcConfigWithRetry(logger)
@@ -110,6 +111,7 @@ describe('getOidcConfigWithRetry', () => {
 
     expect(error.message).toBe('OIDC discovery failed')
     expect(error.cause.code).toBe('ETIMEDOUT')
+    expect(isErrorLogged(error)).toBe(true)
     expect(wreckGetMock).toHaveBeenCalledTimes(4)
     expect(logger.entries).toEqual([
       discoveryFailureLine({
