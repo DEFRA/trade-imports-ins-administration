@@ -1,6 +1,6 @@
 import { config } from '#/config/config.js'
 import { getSignOutUrl } from './get-sign-out-url.js'
-import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
+import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 
 const DEFAULT_CONFIG = {
   'defraId.browserFacingHostnameRewrite.enabled': true,
@@ -23,7 +23,7 @@ function setConfig(overrides) {
 }
 
 describe('getSignOutUrl', () => {
-  restoreConfigAfter(configKeys)
+  restoreConfigAfterEach(configKeys)
 
   test('builds signout URL from discovery URL', async () => {
     setConfig({

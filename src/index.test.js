@@ -7,7 +7,7 @@ import {
   recordCdpCheckedLines
 } from '#/test-helpers/ecs-log-lines.js'
 import { holdPort } from '#/test-helpers/hold-port.js'
-import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
+import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 
 const PORT = 3096
 const FIRST_BOOT_TIMEOUT_MS = 20_000
@@ -44,7 +44,7 @@ const runTimersUntilSettled = async (promise) => {
 }
 
 describe('entry point', { timeout: FIRST_BOOT_TIMEOUT_MS }, () => {
-  restoreConfigAfter(['port', 'auth.enabled'])
+  restoreConfigAfterEach(['port', 'auth.enabled'])
   const ecsLog = recordCdpCheckedLines()
   const originalExitCode = process.exitCode
   let listenersBefore

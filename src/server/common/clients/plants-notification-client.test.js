@@ -1,3 +1,4 @@
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { plantsNotificationClient } from './plants-notification-client.js'
 import {
   refuses,
@@ -13,12 +14,12 @@ const TRACE_ID = 'trace-1'
 const OPERATOR_ID = '1234567890'
 
 describe('#plantsNotificationClient', () => {
-  const { answerWith, calls, payloadOf } = useBackendAnswers()
+  const { answerWith, answerWithJson, calls, payloadOf } = useBackendAnswers()
   const ecsLog = recordCdpCheckedLines()
 
   describe('#getAllReferenceNumbers', () => {
     test('Should ask the plants backend for the page given, counting from zero', async () => {
-      answerWith(() => servesJson({ content: ['26-ABC123'], totalPages: 1 }))
+      answerWithJson({ content: ['26-ABC123'], totalPages: 1 })
 
       const page = await plantsNotificationClient.getAllReferenceNumbers(
         TRACE_ID,
@@ -35,7 +36,7 @@ describe('#plantsNotificationClient', () => {
     })
 
     test('Should ask for the first page when none is given', async () => {
-      answerWith(() => servesJson({ content: [] }))
+      answerWithJson({ content: [] })
 
       await plantsNotificationClient.getAllReferenceNumbers(TRACE_ID)
 
@@ -47,22 +48,34 @@ describe('#plantsNotificationClient', () => {
       ])
     })
 
-    test('Should throw, carrying the status, when the plants backend refuses the list call', async () => {
-      answerWith(() => refuses(503, 'Service Unavailable'))
+    test('Should throw, carrying the status, and log one error line naming the plants backend, when the plants backend fails the list call', async () => {
+      answerWith(() =>
+        refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
+      )
 
       await expect(
         plantsNotificationClient.getAllReferenceNumbers(TRACE_ID)
       ).rejects.toMatchObject({
-        message: 'Failed to get all plant notification reference numbers',
-        status: 503,
+        message: 'Failed to get all notification reference numbers',
+        status: statusCodes.serviceUnavailable,
         statusText: 'Service Unavailable'
       })
+
+      expect(ecsLog.lines()).toEqual([
+        notOkAnswerLine({
+          level: 'error',
+          message: 'Failed to get all notification reference numbers',
+          status: statusCodes.serviceUnavailable,
+          tenantMessage:
+            'backend plants-backend, statusText Service Unavailable'
+        })
+      ])
     })
   })
 
   describe('#delete', () => {
     test('Should send the references, the operator and the plants admin secret', async () => {
-      answerWith(() => servesJson({}))
+      answerWithJson({})
 
       await plantsNotificationClient.delete(
         ['26-ABC123', '26-DEF456'],
@@ -77,7 +90,7 @@ describe('#plantsNotificationClient', () => {
     })
 
     test('Should reach the plants backend for no delete when no operator is known', async () => {
-      answerWith(() => servesJson({}))
+      answerWithJson({})
 
       await expect(
         plantsNotificationClient.delete(['26-ABC123'], TRACE_ID, undefined)
@@ -86,13 +99,13 @@ describe('#plantsNotificationClient', () => {
     })
 
     test('Should throw, carrying the status, when the plants backend refuses the delete', async () => {
-      answerWith(() => refuses(404, 'Not Found'))
+      answerWith(() => refuses(statusCodes.notFound, 'Not Found'))
 
       await expect(
         plantsNotificationClient.delete(['26-MISSING'], TRACE_ID, OPERATOR_ID)
       ).rejects.toMatchObject({
-        message: 'Failed to delete plant notifications',
-        status: 404,
+        message: 'Failed to delete notifications',
+        status: statusCodes.notFound,
         statusText: 'Not Found'
       })
     })
@@ -100,7 +113,7 @@ describe('#plantsNotificationClient', () => {
 
   describe('#deleteAll', () => {
     test('Should ask the plants backend to clear every notification, and return how many went', async () => {
-      answerWith(() => servesJson({ notificationsDeleted: 4231 }))
+      answerWithJson({ notificationsDeleted: 4231 })
 
       const cleared = await plantsNotificationClient.deleteAll(
         TRACE_ID,
@@ -136,7 +149,7 @@ describe('#plantsNotificationClient', () => {
     })
 
     test('Should reach the plants backend for no clear when no operator is known', async () => {
-      answerWith(() => servesJson({ notificationsDeleted: 1 }))
+      answerWithJson({ notificationsDeleted: 1 })
 
       await expect(
         plantsNotificationClient.deleteAll(TRACE_ID, undefined)
@@ -145,21 +158,21 @@ describe('#plantsNotificationClient', () => {
     })
 
     test('Should throw, carrying the status, and log one warn line with the operator when the plants backend refuses the clear', async () => {
-      answerWith(() => refuses(401, 'Unauthorized'))
+      answerWith(() => refuses(statusCodes.unauthorized, 'Unauthorized'))
 
       await expect(
         plantsNotificationClient.deleteAll(TRACE_ID, OPERATOR_ID)
       ).rejects.toMatchObject({
-        message: 'Failed to delete all plant notifications',
-        status: 401,
+        message: 'Failed to delete all notifications',
+        status: statusCodes.unauthorized,
         statusText: 'Unauthorized'
       })
 
       expect(ecsLog.lines()).toEqual([
         notOkAnswerLine({
           level: 'warn',
-          message: 'Failed to delete all plant notifications',
-          status: 401,
+          message: 'Failed to delete all notifications',
+          status: statusCodes.unauthorized,
           user: { id: OPERATOR_ID },
           tenantMessage: 'backend plants-backend, statusText Unauthorized'
         })

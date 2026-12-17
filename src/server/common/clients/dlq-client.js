@@ -1,24 +1,26 @@
 import { config } from '#/config/config.js'
+import { urlUnder } from '../helpers/url-under.js'
+import { ANIMALS_ADMIN_SECRET_HEADER } from './animals-admin-secret-header.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const dynamicsGatewayUrl = config.get('dynamicsGatewayApi.baseUrl')
 const tracingHeader = config.get('tracing.header')
 const adminSecret = config.get('tradeImportsAnimalsAdminSecret')
-const adminSecretHeader = 'Trade-Imports-Animals-Admin-Secret'
-
 const BACKEND = 'dynamics-gateway'
 const DLQ_PATH = '/dlq/notifications'
 
 export const dlqClient = {
   /**
-   * @param {string} traceId - sent to the gateway as the trace header
+   * Gets a page of DLQ messages and the queue's approximate depth, sending no
+   * admin secret.
+   *
+   * @param {string} traceId - the request's trace id
    * @param {{limit?: number}} [options]
-   * @returns {Promise<object>} the page of DLQ messages and the queue's
-   *   approximate depth
-   * @throws {Error} carrying the gateway's status when it refuses
+   * @returns {Promise<{messages: object[], approximate_count: number}>}
+   * @throws {Error} carrying the status, when the gateway refuses the call
    */
   async list(traceId, { limit = 10 } = {}) {
-    const url = new URL(`${dynamicsGatewayUrl}${DLQ_PATH}`)
+    const url = new URL(urlUnder(dynamicsGatewayUrl, DLQ_PATH))
     url.searchParams.set('limit', limit)
 
     const response = await fetch(url.toString(), {
@@ -38,19 +40,21 @@ export const dlqClient = {
   },
 
   /**
-   * @param {string} traceId - sent to the gateway as the trace header
-   * @returns {Promise<void>} resolves once the gateway has accepted the request
-   * @throws {Error} carrying the gateway's status when it refuses
+   * Asks the dynamics gateway to start moving every DLQ message back onto its
+   * source queue, sending the admin secret.
+   *
+   * @param {string} traceId - the request's trace id
+   * @throws {Error} carrying the status, when the gateway refuses the call
    */
   async replayAll(traceId) {
     const response = await fetch(
-      `${dynamicsGatewayUrl}${DLQ_PATH}/replay-all`,
+      urlUnder(dynamicsGatewayUrl, `${DLQ_PATH}/replay-all`),
       {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           [tracingHeader]: traceId,
-          [adminSecretHeader]: adminSecret
+          [ANIMALS_ADMIN_SECRET_HEADER]: adminSecret
         }
       }
     )
@@ -62,19 +66,21 @@ export const dlqClient = {
   },
 
   /**
-   * @param {string} traceId - sent to the gateway as the trace header
-   * @returns {Promise<void>} resolves once the gateway has accepted the request
-   * @throws {Error} carrying the gateway's status when it refuses
+   * Asks the dynamics gateway to start emptying the DLQ, sending the admin
+   * secret.
+   *
+   * @param {string} traceId - the request's trace id
+   * @throws {Error} carrying the status, when the gateway refuses the call
    */
   async deleteAll(traceId) {
     const response = await fetch(
-      `${dynamicsGatewayUrl}${DLQ_PATH}/delete-all`,
+      urlUnder(dynamicsGatewayUrl, `${DLQ_PATH}/delete-all`),
       {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           [tracingHeader]: traceId,
-          [adminSecretHeader]: adminSecret
+          [ANIMALS_ADMIN_SECRET_HEADER]: adminSecret
         }
       }
     )

@@ -1,3 +1,5 @@
+import { statusCodes } from '#/server/common/constants/status-codes.js'
+import { ANIMALS_ADMIN_SECRET_HEADER } from './animals-admin-secret-header.js'
 import { dlqClient } from './dlq-client.js'
 import { config } from '#/config/config.js'
 import {
@@ -11,7 +13,6 @@ import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 const GATEWAY = config.get('dynamicsGatewayApi.baseUrl')
 const TRACING_HEADER = config.get('tracing.header')
 const ADMIN_SECRET = config.get('tradeImportsAnimalsAdminSecret')
-const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
 const TRACE_ID = 'trace-123'
 
 describe('#dlqClient', () => {
@@ -29,7 +30,7 @@ describe('#dlqClient', () => {
         { method: 'GET', url: `${GATEWAY}/dlq/notifications?limit=10` }
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
-      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBeNull()
+      expect(headerOf(0, ANIMALS_ADMIN_SECRET_HEADER)).toBeNull()
       expect(result).toEqual(body)
     })
 
@@ -44,18 +45,20 @@ describe('#dlqClient', () => {
     })
 
     test('Should throw, carrying the status, and log the failure at error when the gateway fails', async () => {
-      answerWith(() => refuses(503, 'Service Unavailable'))
+      answerWith(() =>
+        refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
+      )
 
       await expect(dlqClient.list(TRACE_ID)).rejects.toMatchObject({
         message: 'Failed to list DLQ messages',
-        status: 503
+        status: statusCodes.serviceUnavailable
       })
 
       expect(ecsLog.lines()).toEqual([
         notOkAnswerLine({
           level: 'error',
           message: 'Failed to list DLQ messages',
-          status: 503,
+          status: statusCodes.serviceUnavailable,
           tenantMessage:
             'backend dynamics-gateway, statusText Service Unavailable'
         })
@@ -73,23 +76,23 @@ describe('#dlqClient', () => {
         { method: 'POST', url: `${GATEWAY}/dlq/notifications/replay-all` }
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
-      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
+      expect(headerOf(0, ANIMALS_ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(bodyOf(0)).toBeNull()
     })
 
     test('Should throw, carrying the status, and log the refusal at warn when the gateway refuses', async () => {
-      answerWith(() => refuses(401, 'Unauthorized'))
+      answerWith(() => refuses(statusCodes.unauthorized, 'Unauthorized'))
 
       await expect(dlqClient.replayAll(TRACE_ID)).rejects.toMatchObject({
         message: 'Failed to start DLQ replay-all',
-        status: 401
+        status: statusCodes.unauthorized
       })
 
       expect(ecsLog.lines()).toEqual([
         notOkAnswerLine({
           level: 'warn',
           message: 'Failed to start DLQ replay-all',
-          status: 401,
+          status: statusCodes.unauthorized,
           tenantMessage: 'backend dynamics-gateway, statusText Unauthorized'
         })
       ])
@@ -106,23 +109,25 @@ describe('#dlqClient', () => {
         { method: 'POST', url: `${GATEWAY}/dlq/notifications/delete-all` }
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
-      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
+      expect(headerOf(0, ANIMALS_ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(bodyOf(0)).toBeNull()
     })
 
     test('Should throw, carrying the status, and log the failure at error when the gateway fails', async () => {
-      answerWith(() => refuses(500, 'Internal Server Error'))
+      answerWith(() =>
+        refuses(statusCodes.internalServerError, 'Internal Server Error')
+      )
 
       await expect(dlqClient.deleteAll(TRACE_ID)).rejects.toMatchObject({
         message: 'Failed to start DLQ delete-all',
-        status: 500
+        status: statusCodes.internalServerError
       })
 
       expect(ecsLog.lines()).toEqual([
         notOkAnswerLine({
           level: 'error',
           message: 'Failed to start DLQ delete-all',
-          status: 500,
+          status: statusCodes.internalServerError,
           tenantMessage:
             'backend dynamics-gateway, statusText Internal Server Error'
         })

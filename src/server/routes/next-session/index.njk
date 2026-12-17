@@ -1,0 +1,35 @@
+{% extends 'layouts/page.njk' %}
+
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block content %}
+  {{ appHeading({
+    text: heading,
+    caption: serviceName
+  }) }}
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      {{ govukSummaryList({
+        rows: [
+          {
+            key: { text: "Name" },
+            value: { text: displayName }
+          },
+          {
+            key: { text: "Organisation" },
+            value: { text: organisationName + " (" + organisationId + ")" }
+          },
+          {
+            key: { text: "Roles" },
+            value: { text: roles | join(", ") }
+          },
+          {
+            key: { text: "Last seen" },
+            value: { text: lastSeenAt }
+          }
+        ]
+      }) }}
+    </div>
+  </div>
+{% endblock %}

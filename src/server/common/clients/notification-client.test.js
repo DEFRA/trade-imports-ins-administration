@@ -1,3 +1,5 @@
+import { statusCodes } from '#/server/common/constants/status-codes.js'
+import { ANIMALS_ADMIN_SECRET_HEADER } from './animals-admin-secret-header.js'
 import { notificationClient } from './notification-client.js'
 import { config } from '#/config/config.js'
 import {
@@ -11,7 +13,6 @@ import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 const BACKEND = config.get('tradeImportsAnimalsBackendApi.baseUrl')
 const TRACING_HEADER = config.get('tracing.header')
 const ADMIN_SECRET = config.get('tradeImportsAnimalsAdminSecret')
-const ADMIN_SECRET_HEADER = 'Trade-Imports-Animals-Admin-Secret'
 const TRACE_ID = 'trace-123'
 const USER_ID = 'user-abc-123'
 
@@ -54,13 +55,15 @@ describe('#notificationClient', () => {
     })
 
     test('Should throw an error carrying the status when the request fails', async () => {
-      answerWith(() => refuses(500, 'Internal Server Error'))
+      answerWith(() =>
+        refuses(statusCodes.internalServerError, 'Internal Server Error')
+      )
 
       await expect(
         notificationClient.getAllReferenceNumbers(TRACE_ID)
       ).rejects.toMatchObject({
         message: 'Failed to get all notification reference numbers',
-        status: 500,
+        status: statusCodes.internalServerError,
         statusText: 'Internal Server Error'
       })
     })
@@ -81,7 +84,7 @@ describe('#notificationClient', () => {
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, 'User-Id')).toBe(USER_ID)
-      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
+      expect(headerOf(0, ANIMALS_ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(await payloadOf(0)).toEqual([
         'GBN-AG-26-ABC123',
         'GBN-AG-26-DEF456'
@@ -96,13 +99,15 @@ describe('#notificationClient', () => {
     })
 
     test('Should throw an error carrying the status when the request fails', async () => {
-      answerWith(() => refuses(500, 'Internal Server Error'))
+      answerWith(() =>
+        refuses(statusCodes.internalServerError, 'Internal Server Error')
+      )
 
       await expect(
         notificationClient.delete(['GBN-AG-26-ABC123'], TRACE_ID, USER_ID)
       ).rejects.toMatchObject({
         message: 'Failed to delete notifications',
-        status: 500,
+        status: statusCodes.internalServerError,
         statusText: 'Internal Server Error'
       })
     })
@@ -119,7 +124,7 @@ describe('#notificationClient', () => {
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, 'User-Id')).toBe(USER_ID)
-      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
+      expect(headerOf(0, ANIMALS_ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(result).toEqual({ notificationsDeleted: 4231 })
     })
 
@@ -131,13 +136,13 @@ describe('#notificationClient', () => {
     })
 
     test('Should throw an error carrying the status when the request fails', async () => {
-      answerWith(() => refuses(401, 'Unauthorized'))
+      answerWith(() => refuses(statusCodes.unauthorized, 'Unauthorized'))
 
       await expect(
         notificationClient.deleteAll(TRACE_ID, USER_ID)
       ).rejects.toMatchObject({
         message: 'Failed to delete all notifications',
-        status: 401,
+        status: statusCodes.unauthorized,
         statusText: 'Unauthorized'
       })
     })
@@ -163,7 +168,7 @@ describe('#notificationClient', () => {
       ])
       expect(headerOf(0, TRACING_HEADER)).toBe(TRACE_ID)
       expect(headerOf(0, 'User-Id')).toBe(USER_ID)
-      expect(headerOf(0, ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
+      expect(headerOf(0, ANIMALS_ADMIN_SECRET_HEADER)).toBe(ADMIN_SECRET)
       expect(result).toEqual({ eventsReplayed: 2 })
     })
 
@@ -174,13 +179,15 @@ describe('#notificationClient', () => {
     })
 
     test('Should throw an error with status and statusText when the request fails', async () => {
-      answerWith(() => refuses(500, 'Internal Server Error'))
+      answerWith(() =>
+        refuses(statusCodes.internalServerError, 'Internal Server Error')
+      )
 
       await expect(
         notificationClient.replay(referenceNumber, TRACE_ID, USER_ID)
       ).rejects.toMatchObject({
         message: 'Failed to replay outbox events',
-        status: 500,
+        status: statusCodes.internalServerError,
         statusText: 'Internal Server Error'
       })
     })
@@ -208,13 +215,15 @@ describe('#notificationClient', () => {
     })
 
     test('Should throw an error when the request fails', async () => {
-      answerWith(() => refuses(500, 'Internal Server Error'))
+      answerWith(() =>
+        refuses(statusCodes.internalServerError, 'Internal Server Error')
+      )
 
       await expect(
         notificationClient.getOutboxEvents('DRAFT.IMP.2026.abc123', TRACE_ID)
       ).rejects.toMatchObject({
         message: 'Failed to get outbox events',
-        status: 500,
+        status: statusCodes.internalServerError,
         statusText: 'Internal Server Error'
       })
     })
@@ -222,17 +231,17 @@ describe('#notificationClient', () => {
 
   describe('a backend answer that is not ok', () => {
     test('Should log a refusal, a 404, as one warn line with the status, backend, status text and notification reference', async () => {
-      answerWith(() => refuses(404, 'Not Found'))
+      answerWith(() => refuses(statusCodes.notFound, 'Not Found'))
 
       await expect(
         notificationClient.getOutboxEvents('GBN-AG-26-ABC123', TRACE_ID)
-      ).rejects.toMatchObject({ status: 404 })
+      ).rejects.toMatchObject({ status: statusCodes.notFound })
 
       expect(ecsLog.lines()).toEqual([
         notOkAnswerLine({
           level: 'warn',
           message: 'Failed to get outbox events',
-          status: 404,
+          status: statusCodes.notFound,
           event: { reference: 'GBN-AG-26-ABC123' },
           tenantMessage: 'backend animals-backend, statusText Not Found'
         })
@@ -240,7 +249,9 @@ describe('#notificationClient', () => {
     })
 
     test('Should log a failure, a 500, as one error line with the status, backend, status text, references and operator', async () => {
-      answerWith(() => refuses(500, 'Internal Server Error'))
+      answerWith(() =>
+        refuses(statusCodes.internalServerError, 'Internal Server Error')
+      )
 
       await expect(
         notificationClient.delete(
@@ -248,13 +259,13 @@ describe('#notificationClient', () => {
           TRACE_ID,
           USER_ID
         )
-      ).rejects.toMatchObject({ status: 500 })
+      ).rejects.toMatchObject({ status: statusCodes.internalServerError })
 
       expect(ecsLog.lines()).toEqual([
         notOkAnswerLine({
           level: 'error',
           message: 'Failed to delete notifications',
-          status: 500,
+          status: statusCodes.internalServerError,
           user: { id: USER_ID },
           tenantMessage:
             'backend animals-backend, statusText Internal Server Error, referenceNumbers GBN-AG-26-ABC123,GBN-AG-26-DEF456'

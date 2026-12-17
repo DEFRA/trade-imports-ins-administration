@@ -5,6 +5,11 @@ import {
   createRetryingKeepAliveAgent,
   useRetryingKeepAliveAgentForWreck
 } from './wreck-agent.js'
+import {
+  close,
+  listen,
+  portNobodyListensOn
+} from '#/test-helpers/local-http-server.js'
 import { restoreWreckAgentAfterEach } from '#/test-helpers/restore-wreck-agent.js'
 import {
   ecsError,
@@ -13,13 +18,6 @@ import {
 } from '#/test-helpers/ecs-log-lines.js'
 
 const RETRY_WARNING = 'Connection did not open, retrying once'
-
-const listen = async (server, port = 0) => {
-  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve))
-  return server.address().port
-}
-
-const close = (server) => new Promise((resolve) => server.close(resolve))
 
 const answeringWithUrl = () =>
   createServer((request, response) => {
@@ -37,19 +35,15 @@ const listenCountingConnections = async () => {
   return { server, port, connectionCount: () => connections }
 }
 
-const portNobodyListensOn = async () => {
-  const server = createServer()
-  const port = await listen(server)
-  await close(server)
-  return port
-}
-
-describe('createRetryingKeepAliveAgent over a real connection', () => {
-  test('connects on the second attempt after the first is refused, and logs the retry with the port', async () => {
+describe('#createRetryingKeepAliveAgent over a real connection', () => {
+  test('Should connect on the second attempt after the first is refused, and log the retry with the port', async () => {
     const port = await portNobodyListensOn()
     const server = answeringWithUrl()
+    let serverListening
     const logger = cdpCheckedRecordingLogger({
-      onLine: () => server.listen(port, '127.0.0.1')
+      onLine: () => {
+        serverListening = listen(server, port)
+      }
     })
     const agent = createRetryingKeepAliveAgent(logger)
 
@@ -58,6 +52,7 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
         agent,
         json: true
       })
+      await serverListening
 
       expect({ warnings: logger.entries, payload }).toEqual({
         warnings: [
@@ -83,7 +78,7 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
     }
   })
 
-  test('fails with the second refusal when the retry is refused too', async () => {
+  test('Should fail with the second refusal when the retry is refused too', async () => {
     const port = await portNobodyListensOn()
     const logger = cdpCheckedRecordingLogger()
     const agent = createRetryingKeepAliveAgent(logger)
@@ -105,7 +100,7 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
     }
   })
 
-  test('sends calls made one after another over one connection', async () => {
+  test('Should send calls made one after another over one connection', async () => {
     const { server, port, connectionCount } = await listenCountingConnections()
     const agent = createRetryingKeepAliveAgent(cdpCheckedRecordingLogger())
 
@@ -124,10 +119,10 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
   })
 })
 
-describe('useRetryingKeepAliveAgentForWreck', () => {
+describe('#useRetryingKeepAliveAgentForWreck', () => {
   restoreWreckAgentAfterEach()
 
-  test('sends a Wreck call made without an agent over a kept-alive connection', async () => {
+  test('Should send a Wreck call made without an agent over a kept-alive connection', async () => {
     const { server, port, connectionCount } = await listenCountingConnections()
     useRetryingKeepAliveAgentForWreck(cdpCheckedRecordingLogger())
 

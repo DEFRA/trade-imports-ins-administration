@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { getOidcConfigWithRetry } from './get-oidc-config-with-retry.js'
 import { config } from '#/config/config.js'
-import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
+import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 import { isErrorLogged } from '#/server/common/helpers/logging/logged-error.js'
 import {
   ecsError,
@@ -42,7 +42,7 @@ describe('getOidcConfigWithRetry', () => {
 
   let logger
 
-  restoreConfigAfter(['defraId.oidcDiscoveryUrl'])
+  restoreConfigAfterEach(['defraId.oidcDiscoveryUrl'])
 
   beforeEach(() => {
     vi.useFakeTimers()

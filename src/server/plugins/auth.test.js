@@ -5,13 +5,14 @@ import Jwt from '@hapi/jwt'
 import { describe, expect, test, vi, beforeEach, afterEach } from 'vitest'
 import { authPlugin, getBellOptions, getCookieOptions } from './auth.js'
 import { config } from '#/config/config.js'
+import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
 import {
   ecsError,
   ecsLine,
   cdpCheckedRecordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
-import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
+import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 
 const wreckGetMock = vi.hoisted(() => vi.fn())
 const wreckPostMock = vi.hoisted(() => vi.fn())
@@ -88,7 +89,7 @@ describe('auth plugin', () => {
     token_endpoint: 'https://idp.example.com/token'
   }
 
-  restoreConfigAfter(Object.keys(configValues))
+  restoreConfigAfterEach(Object.keys(configValues))
 
   beforeEach(() => {
     vi.resetAllMocks()
@@ -124,7 +125,7 @@ describe('auth plugin', () => {
       const response = await server.inject('/sign-in-with-defra-id')
 
       const location = new URL(response.headers.location)
-      expect(response.statusCode).toBe(302)
+      expect(response.statusCode).toBe(statusCodes.redirectFound)
       expect(`${location.origin}${location.pathname}`).toBe(
         oidcConfig.authorization_endpoint
       )
@@ -144,7 +145,7 @@ describe('auth plugin', () => {
 
       const response = await server.inject('/private')
 
-      expect(response.statusCode).toBe(302)
+      expect(response.statusCode).toBe(statusCodes.redirectFound)
       expect(response.headers.location).toBe('/auth/sign-in?redirect=/private')
     })
 
