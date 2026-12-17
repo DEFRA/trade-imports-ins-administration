@@ -8,7 +8,7 @@ import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.j
 import {
   ecsLine,
   ecsRequestFields,
-  recordEcsLogLines
+  recordCdpCheckedLines
 } from '#/test-helpers/ecs-log-lines.js'
 
 const REDIRECT = 302
@@ -26,7 +26,7 @@ const pageOf = (referenceNumbers, { page = 0, totalPages = 1 } = {}) => ({
 
 describe('#plantsNotificationsController', () => {
   const { answerWith, calls, payloadOf } = useBackendAnswers()
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
   const running = useAuthDisabledServer()
 
   const backendServing = (page) => answerWith(() => servesJson(page))

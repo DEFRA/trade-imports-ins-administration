@@ -9,7 +9,7 @@ import {
   ecsError,
   ecsLine,
   ecsRequestFields,
-  recordEcsLogLines
+  recordCdpCheckedLines
 } from '#/test-helpers/ecs-log-lines.js'
 
 const wreckGetMock = vi.hoisted(() => vi.fn())
@@ -59,7 +59,7 @@ describe('#authController', () => {
   })
 
   const running = useAuthEnabledServer()
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
   test('GET /auth/sign-in-oidc renders unauthorised when token verification fails', async () => {
     const { statusCode, payload, headers } = await running.server.inject({
       method: 'GET',

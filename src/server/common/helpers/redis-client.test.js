@@ -7,7 +7,7 @@ import { buildRedisClient } from './redis-client.js'
 import {
   ecsError,
   ecsLine,
-  recordEcsLogLines
+  recordCdpCheckedLines
 } from '#/test-helpers/ecs-log-lines.js'
 
 vi.mock('ioredis', () => ({
@@ -69,7 +69,7 @@ describe('#buildRedisClient', () => {
 })
 
 describe('#buildRedisClient logging', () => {
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
 
   test('Should log a connection error as one error line carrying the error and the Redis endpoint', () => {
     const handlers = {}

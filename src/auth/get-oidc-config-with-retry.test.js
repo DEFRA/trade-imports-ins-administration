@@ -6,7 +6,7 @@ import { isErrorLogged } from '#/server/common/helpers/logging/logged-error.js'
 import {
   ecsError,
   ecsLine,
-  recordingLogger
+  cdpCheckedRecordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 
 const wreckGetMock = vi.hoisted(() => vi.fn())
@@ -49,7 +49,7 @@ describe('getOidcConfigWithRetry', () => {
     wreckGetMock.mockReset()
     config.set('defraId.oidcDiscoveryUrl', discoveryUrl)
 
-    logger = recordingLogger()
+    logger = cdpCheckedRecordingLogger()
   })
 
   afterEach(() => {

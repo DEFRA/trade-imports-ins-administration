@@ -6,7 +6,7 @@ import {
   servesJson,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
-import { recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
+import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 
 const BACKEND = config.get('tradeImportsAnimalsBackendApi.baseUrl')
 const TRACING_HEADER = config.get('tracing.header')
@@ -17,7 +17,7 @@ const USER_ID = 'user-abc-123'
 
 describe('#notificationClient', () => {
   const { answerWith, calls, headerOf, payloadOf } = useBackendAnswers()
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
 
   describe('getAllReferenceNumbers', () => {
     test('Should send GET request with default page=0 and return the page', async () => {

@@ -9,7 +9,7 @@ import { restoreWreckAgentAfterEach } from '#/test-helpers/restore-wreck-agent.j
 import {
   ecsError,
   ecsLine,
-  recordingLogger
+  cdpCheckedRecordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 
 const RETRY_WARNING = 'Connection did not open, retrying once'
@@ -48,7 +48,7 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
   test('connects on the second attempt after the first is refused, and logs the retry with the port', async () => {
     const port = await portNobodyListensOn()
     const server = answeringWithUrl()
-    const logger = recordingLogger({
+    const logger = cdpCheckedRecordingLogger({
       onLine: () => server.listen(port, '127.0.0.1')
     })
     const agent = createRetryingKeepAliveAgent(logger)
@@ -85,7 +85,7 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
 
   test('fails with the second refusal when the retry is refused too', async () => {
     const port = await portNobodyListensOn()
-    const logger = recordingLogger()
+    const logger = cdpCheckedRecordingLogger()
     const agent = createRetryingKeepAliveAgent(logger)
 
     try {
@@ -107,7 +107,7 @@ describe('createRetryingKeepAliveAgent over a real connection', () => {
 
   test('sends calls made one after another over one connection', async () => {
     const { server, port, connectionCount } = await listenCountingConnections()
-    const agent = createRetryingKeepAliveAgent(recordingLogger())
+    const agent = createRetryingKeepAliveAgent(cdpCheckedRecordingLogger())
 
     try {
       await Wreck.post(`http://127.0.0.1:${port}/token`, {
@@ -129,7 +129,7 @@ describe('useRetryingKeepAliveAgentForWreck', () => {
 
   test('sends a Wreck call made without an agent over a kept-alive connection', async () => {
     const { server, port, connectionCount } = await listenCountingConnections()
-    useRetryingKeepAliveAgentForWreck(recordingLogger())
+    useRetryingKeepAliveAgentForWreck(cdpCheckedRecordingLogger())
 
     try {
       await Wreck.get(`http://127.0.0.1:${port}/openid-configuration`)

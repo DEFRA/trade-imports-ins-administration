@@ -6,7 +6,7 @@ import {
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
 
-import { recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
+import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 
 const PLANTS_BACKEND = 'http://localhost:8091'
 const TRACE_ID = 'trace-1'
@@ -14,7 +14,7 @@ const OPERATOR_ID = '1234567890'
 
 describe('#plantsNotificationClient', () => {
   const { answerWith, calls, payloadOf } = useBackendAnswers()
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
 
   describe('#getAllReferenceNumbers', () => {
     test('Should ask the plants backend for the page given, counting from zero', async () => {

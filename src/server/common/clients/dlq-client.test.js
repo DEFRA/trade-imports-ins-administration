@@ -6,7 +6,7 @@ import {
   servesJson,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
-import { recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
+import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 
 const GATEWAY = config.get('dynamicsGatewayApi.baseUrl')
 const TRACING_HEADER = config.get('tracing.header')
@@ -16,7 +16,7 @@ const TRACE_ID = 'trace-123'
 
 describe('#dlqClient', () => {
   const { answerWith, bodyOf, calls, headerOf } = useBackendAnswers()
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
 
   describe('list', () => {
     test('Should GET the DLQ with the default limit and no admin secret', async () => {

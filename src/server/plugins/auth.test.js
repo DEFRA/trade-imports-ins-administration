@@ -9,7 +9,7 @@ import { createLogger } from '#/server/common/helpers/logging/logger.js'
 import {
   ecsError,
   ecsLine,
-  recordingLogger
+  cdpCheckedRecordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 
@@ -40,7 +40,7 @@ const sessionIdInCache = 'session-1'
 
 const buildRequestWithCachedSession = (userSession) => {
   const sessions = new Map(userSession ? [[sessionIdInCache, userSession]] : [])
-  const logger = recordingLogger()
+  const logger = cdpCheckedRecordingLogger()
   return {
     sessions,
     logger,

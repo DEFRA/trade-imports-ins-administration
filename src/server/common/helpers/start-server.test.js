@@ -3,7 +3,7 @@ import { startServer } from './start-server.js'
 import { statusCodes } from '../constants/status-codes.js'
 import { restoreConfigAfter } from '#/test-helpers/restore-config-after.js'
 import { useAuthDisabled } from '#/test-helpers/use-auth-disabled.js'
-import { ecsLine, recordEcsLogLines } from '#/test-helpers/ecs-log-lines.js'
+import { ecsLine, recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 import { holdPort } from '#/test-helpers/hold-port.js'
 
 const PORT = 3097
@@ -12,7 +12,7 @@ const SERVER_STARTED_MESSAGE = 'Server started successfully'
 describe('#startServer', () => {
   useAuthDisabled()
   restoreConfigAfter(['port'])
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
 
   beforeEach(() => {
     config.set('port', PORT)

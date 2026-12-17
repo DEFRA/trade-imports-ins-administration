@@ -7,13 +7,13 @@ import {
   ecsError,
   ecsHttpRequest,
   ecsLine,
-  recordEcsLogLines,
-  recordingLogger
+  recordCdpCheckedLines,
+  cdpCheckedRecordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
 
 describe('#errors', () => {
   const running = useAuthDisabledServer()
-  const ecsLog = recordEcsLogLines()
+  const ecsLog = recordCdpCheckedLines()
   const failure = new Error('Mock error')
 
   beforeAll(() => {
@@ -116,7 +116,7 @@ describe('#catchAll', () => {
     statusCodes.badRequest,
     statusCodes.imATeapot
   ])('Should log nothing for a %i answer', (statusCode) => {
-    const logger = recordingLogger()
+    const logger = cdpCheckedRecordingLogger()
 
     catchAll(requestFailing(statusCode, logger), toolkit)
 
@@ -124,7 +124,7 @@ describe('#catchAll', () => {
   })
 
   test('Should log one error line with the error and the status for an internal server error', () => {
-    const logger = recordingLogger()
+    const logger = cdpCheckedRecordingLogger()
 
     catchAll(requestFailing(statusCodes.internalServerError, logger), toolkit)
 

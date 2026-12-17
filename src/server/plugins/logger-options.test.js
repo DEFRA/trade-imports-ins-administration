@@ -4,8 +4,8 @@ import { pino } from 'pino'
 import { recordRequestLogFields } from '#/server/common/helpers/logging/request-log-fields.js'
 import {
   ecsLine,
-  recordingLogger,
-  recordLogsWrittenTo
+  cdpCheckedRecordingLogger,
+  recordCdpCheckedLines
 } from '#/test-helpers/ecs-log-lines.js'
 
 vi.mock('@defra/cdp-auditing', () => ({ setAuditDestination: vi.fn() }))
@@ -38,24 +38,23 @@ describe('logger destination in ECS format', () => {
     expect(logDestination).toBeDefined()
     expect(setAuditDestination).toHaveBeenCalledWith(logDestination)
   })
+})
+
+describe('request logger in ECS format', () => {
+  const ecsLog = recordCdpCheckedLines({ resetModules: 'beforeEach' })
 
   test('Should build the request logger on the module logger, so request and module lines share one destination', async () => {
-    useLogFormat('ecs')
-    const { logDestination } = await import('./logger-options.js')
     const { requestLogger } = await import('./request-logger.js')
     const { createLogger } =
       await import('#/server/common/helpers/logging/logger.js')
-    createLogger().level = 'info'
-    const written = []
-    recordLogsWrittenTo(logDestination, written)
 
     requestLogger.options.instance.fatal('Through the request logger instance')
     createLogger().fatal('Through the module logger')
 
     expect(requestLogger.options.instance).toBe(createLogger())
-    expect(written.map(({ message }) => message)).toEqual([
-      'Through the request logger instance',
-      'Through the module logger'
+    expect(ecsLog.levelledMessages()).toEqual([
+      { level: 'fatal', message: 'Through the request logger instance' },
+      { level: 'fatal', message: 'Through the module logger' }
     ])
   })
 })
@@ -76,7 +75,7 @@ describe('logger destination in pino-pretty format', () => {
 
 describe('loggerOptions', () => {
   test('Should nest the request fields recorded for a child logger with the http fields the line carries', () => {
-    const logger = recordingLogger()
+    const logger = cdpCheckedRecordingLogger()
     const requestLogger = logger.child({})
     recordRequestLogFields(requestLogger, {
       http: { request: { method: 'GET' } },
