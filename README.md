@@ -65,7 +65,7 @@ disable setting `SESSION_CACHE_ENGINE=false` or changing the default value in `s
 
 We are using forward-proxy which is set up by default. Services are automatically configured with the proxy environment variables when deployed.
 
-Node.js 24 uses these variables to route outbound HTTP(S) requests through the proxy:
+Node.js 26 uses these variables to route outbound HTTP(S) requests through the proxy:
 
 NODE_USE_ENV_PROXY=1
 HTTPS_PROXY=...
