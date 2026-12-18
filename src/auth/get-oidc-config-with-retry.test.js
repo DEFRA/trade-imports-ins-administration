@@ -8,6 +8,7 @@ import {
   ecsLine,
   cdpCheckedRecordingLogger
 } from '#/test-helpers/ecs-log-lines.js'
+import { settledCheckOf } from '#/test-helpers/settled-check.js'
 
 const wreckGetMock = vi.hoisted(() => vi.fn())
 
@@ -36,7 +37,7 @@ describe('getOidcConfigWithRetry', () => {
       fields: {
         url: { full: discoveryUrl },
         tenant: { message: `attempt ${attempt}` },
-        error: ecsError(timedOut())
+        error: { ...ecsError(timedOut()), code: 'ETIMEDOUT' }
       }
     })
 
@@ -71,18 +72,14 @@ describe('getOidcConfigWithRetry', () => {
       .mockResolvedValueOnce({ payload })
 
     const result = getOidcConfigWithRetry(logger)
-    let settled = false
-    const tracked = result.then((value) => {
-      settled = true
-      return value
-    })
+    const hasSettled = settledCheckOf(result)
 
     await vi.advanceTimersByTimeAsync(999)
-    expect(settled).toBe(false)
+    expect(hasSettled()).toBe(false)
 
     await vi.advanceTimersByTimeAsync(1)
 
-    await expect(tracked).resolves.toEqual(payload)
+    await expect(result).resolves.toEqual(payload)
     expect(wreckGetMock).toHaveBeenCalledTimes(2)
     expect(logger.entries).toEqual([
       discoveryFailureLine({
@@ -97,17 +94,13 @@ describe('getOidcConfigWithRetry', () => {
     wreckGetMock.mockRejectedValue(timedOut())
 
     const result = getOidcConfigWithRetry(logger)
-    let settled = false
-    const tracked = result.catch((error) => {
-      settled = true
-      return error
-    })
+    const hasSettled = settledCheckOf(result)
 
     await vi.advanceTimersByTimeAsync(6999)
-    expect(settled).toBe(false)
+    expect(hasSettled()).toBe(false)
 
     await vi.advanceTimersByTimeAsync(1)
-    const error = await tracked
+    const error = await result.catch((rejection) => rejection)
 
     expect(error.message).toBe('OIDC discovery failed')
     expect(error.cause.code).toBe('ETIMEDOUT')

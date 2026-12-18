@@ -7,6 +7,7 @@ import {
   recordCdpCheckedLines
 } from '#/test-helpers/ecs-log-lines.js'
 import { holdPort } from '#/test-helpers/hold-port.js'
+import { settledCheckOf } from '#/test-helpers/settled-check.js'
 import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
 
 const PORT = 3096
@@ -23,15 +24,6 @@ let bootCount = 0
 const bootEntryPoint = () => {
   bootCount += 1
   return import(/* @vite-ignore */ `./index.js?boot=${bootCount}`)
-}
-
-const settledCheckOf = (promise) => {
-  let settled = false
-  const markSettled = () => {
-    settled = true
-  }
-  promise.then(markSettled, markSettled)
-  return () => settled
 }
 
 const runTimersUntilSettled = async (promise) => {
@@ -85,11 +77,8 @@ describe('entry point', { timeout: FIRST_BOOT_TIMEOUT_MS }, () => {
     })
 
     test('logs the start failure with its error', async () => {
-      const addressInUse = Object.assign(
-        new Error(
-          `listen EADDRINUSE: address already in use ${config.get('host')}:${PORT}`
-        ),
-        { code: 'EADDRINUSE' }
+      const addressInUse = new Error(
+        `listen EADDRINUSE: address already in use ${config.get('host')}:${PORT}`
       )
 
       await bootEntryPoint()
@@ -98,27 +87,43 @@ describe('entry point', { timeout: FIRST_BOOT_TIMEOUT_MS }, () => {
         ecsLine({
           level: 'error',
           message: 'Server failed to start',
-          fields: { error: ecsError(addressInUse) }
+          fields: { error: { ...ecsError(addressInUse), code: 'EADDRINUSE' } }
         })
       ])
     })
   })
 
   describe('when Defra ID refuses every OIDC discovery request', () => {
-    test('logs the start failure, already logged where it was raised, without its error', async () => {
+    test('logs the discovery failure with its error, and the start failure without it', async () => {
+      const refusal = Object.assign(
+        new Error('connect ECONNREFUSED 127.0.0.1:3007'),
+        { code: 'ECONNREFUSED' }
+      )
       config.set('auth.enabled', true)
       vi.useFakeTimers({ toFake: ['setTimeout'] })
-      wreckGetMock.mockRejectedValue(
-        Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:3007'), {
-          code: 'ECONNREFUSED'
-        })
-      )
+      wreckGetMock.mockRejectedValue(refusal)
 
       await runTimersUntilSettled(bootEntryPoint())
 
-      expect(ecsLog.linesWithMessage('Server failed to start')).toEqual([
-        ecsLine({ level: 'error', message: 'Server failed to start' })
-      ])
+      expect({
+        discoveryFailure: ecsLog.linesWithMessage('OIDC discovery failed'),
+        startFailure: ecsLog.linesWithMessage('Server failed to start')
+      }).toEqual({
+        discoveryFailure: [
+          ecsLine({
+            level: 'error',
+            message: 'OIDC discovery failed',
+            fields: {
+              url: { full: config.get('defraId.oidcDiscoveryUrl') },
+              tenant: { message: 'attempt 4' },
+              error: { ...ecsError(refusal), code: 'ECONNREFUSED' }
+            }
+          })
+        ],
+        startFailure: [
+          ecsLine({ level: 'error', message: 'Server failed to start' })
+        ]
+      })
     })
   })
 
