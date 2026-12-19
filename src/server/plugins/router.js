@@ -12,6 +12,10 @@ import { nextSession } from '../routes/next-session/index.js'
 import { serveStaticFiles } from './serve-static-files.js'
 import { config, envVarNameOf } from '#/config/config.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
+import {
+  eventFields,
+  tenantFields
+} from '#/server/common/helpers/logging/log-fields.js'
 
 const logger = createLogger()
 
@@ -23,8 +27,11 @@ const nextSessionRoutes = () => {
     return [nextSession]
   }
   logger.info(
-    { event: { reason: 'next-session-not-configured' } },
-    `/next/session not served: ${missingSettings.join(' and ')} not set`
+    {
+      ...eventFields({ reason: 'next-session-not-configured' }),
+      ...tenantFields({ missingSettings })
+    },
+    'Session page not served, its settings are not set'
   )
   return []
 }

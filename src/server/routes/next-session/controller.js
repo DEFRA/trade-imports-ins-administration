@@ -3,6 +3,10 @@ import { getTraceId } from '@defra/hapi-tracing'
 import { config } from '#/config/config.js'
 import { authClient } from '#/server/common/clients/auth-client.js'
 import { createLogger } from '#/server/common/helpers/logging/logger.js'
+import {
+  eventFields,
+  tenantFields
+} from '#/server/common/helpers/logging/log-fields.js'
 import { urlUnder } from '#/server/common/helpers/url-under.js'
 
 const logger = createLogger()
@@ -17,8 +21,13 @@ const forwardedPrefixOf = (request) => {
   }
   const longestPrefixLogged = 64
   logger.warn(
-    { event: { reason: 'forwarded-prefix-refused' } },
-    `X-Forwarded-Prefix is not a path, left out of the return path: ${JSON.stringify(forwardedPrefix.slice(0, longestPrefixLogged))}`
+    {
+      ...eventFields({ reason: 'forwarded-prefix-refused' }),
+      ...tenantFields({
+        forwardedPrefix: forwardedPrefix.slice(0, longestPrefixLogged)
+      })
+    },
+    'Forwarded prefix is not a path, left out of the return path'
   )
   return ''
 }
@@ -33,7 +42,7 @@ const signInUrlFor = (request) => {
 
 const sendToSignIn = (request, h, reason) => {
   logger.info(
-    { event: { reason } },
+    eventFields({ reason }),
     'No live session, sending the browser to sign in'
   )
   return h.redirect(signInUrlFor(request))

@@ -1,25 +1,10 @@
-import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { refuses, useBackendAnswers } from '#/test-helpers/backend-answers.js'
-
-vi.mock('#/config/config.js', async (importOriginal) => {
-  const { authDisabledConfig } =
-    await import('#/test-helpers/auth-disabled-config.js')
-  return authDisabledConfig(importOriginal)
-})
+import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 
 describe('#dlqEventsController', () => {
-  let server
   const { answerWith, answerWithJson, calls } = useBackendAnswers()
-
-  beforeAll(async () => {
-    server = await createServer()
-    await server.initialize()
-  })
-
-  afterAll(async () => {
-    await server.stop({ timeout: 0 })
-  })
+  const running = useAuthDisabledServer()
 
   describe('GET /animals/dlq-events', () => {
     test('Should ask the gateway for the first 20 messages and render them', async () => {
@@ -30,7 +15,7 @@ describe('#dlqEventsController', () => {
         approximate_count: 5
       })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/dlq-events'
       })
@@ -57,7 +42,7 @@ describe('#dlqEventsController', () => {
         approximate_count: 1
       })
 
-      const { result } = await server.inject({
+      const { result } = await running.server.inject({
         method: 'GET',
         url: '/animals/dlq-events'
       })
@@ -77,7 +62,7 @@ describe('#dlqEventsController', () => {
         refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
       )
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/dlq-events'
       })
@@ -96,7 +81,7 @@ describe('#dlqEventsController', () => {
     test('Should render the empty state when there are no messages', async () => {
       answerWithJson({ messages: [], approximate_count: 0 })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/dlq-events'
       })
@@ -124,7 +109,7 @@ describe('#dlqEventsController', () => {
       async (queryString, expectedBannerText) => {
         answerWithJson({ messages: [], approximate_count: 0 })
 
-        const { result } = await server.inject({
+        const { result } = await running.server.inject({
           method: 'GET',
           url: `/animals/dlq-events${queryString}`
         })
@@ -141,7 +126,7 @@ describe('#dlqEventsController', () => {
         approximate_count: 1
       })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/dlq-events'
       })
@@ -155,7 +140,7 @@ describe('#dlqEventsController', () => {
     test('Should ask the gateway to replay every message, then redirect with a success banner', async () => {
       answerWithJson({})
 
-      const { statusCode, headers } = await server.inject({
+      const { statusCode, headers } = await running.server.inject({
         method: 'POST',
         url: '/animals/dlq-events',
         payload: { action: 'replay-all' }
@@ -174,7 +159,7 @@ describe('#dlqEventsController', () => {
     test('Should ask the gateway to delete every message, then redirect with a success banner', async () => {
       answerWithJson({})
 
-      const { headers } = await server.inject({
+      const { headers } = await running.server.inject({
         method: 'POST',
         url: '/animals/dlq-events',
         payload: { action: 'delete-all' }
@@ -194,7 +179,7 @@ describe('#dlqEventsController', () => {
         refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
       )
 
-      const { headers } = await server.inject({
+      const { headers } = await running.server.inject({
         method: 'POST',
         url: '/animals/dlq-events',
         payload: { action: 'replay-all' }
@@ -206,7 +191,7 @@ describe('#dlqEventsController', () => {
     test('Should reach the gateway for no unrecognised action, and redirect with invalid-action', async () => {
       answerWithJson({})
 
-      const { headers } = await server.inject({
+      const { headers } = await running.server.inject({
         method: 'POST',
         url: '/animals/dlq-events',
         payload: { action: 'not-a-real-action' }
@@ -219,7 +204,7 @@ describe('#dlqEventsController', () => {
     test('Should reach the gateway for no missing action, and redirect with invalid-action', async () => {
       answerWithJson({})
 
-      const { headers } = await server.inject({
+      const { headers } = await running.server.inject({
         method: 'POST',
         url: '/animals/dlq-events',
         payload: {}

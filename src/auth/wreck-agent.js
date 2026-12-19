@@ -17,7 +17,7 @@ const connectWithOneRetry = (options, logger, oncreate) => {
         return
       }
       logger.warn(
-        { err: error, host: options.host, port: options.port },
+        { err: error, server: { address: `${options.host}:${options.port}` } },
         'Connection did not open, retrying once'
       )
       attempt(true)

@@ -1,16 +1,10 @@
-import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import {
   refuses,
   servesJson,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
-
-vi.mock('#/config/config.js', async (importOriginal) => {
-  const { authDisabledConfig } =
-    await import('#/test-helpers/auth-disabled-config.js')
-  return authDisabledConfig(importOriginal)
-})
+import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 
 const ANIMALS_BACKEND = 'http://localhost:8085'
 const DLQ_URL = 'http://localhost:8088/dlq/notifications'
@@ -22,17 +16,8 @@ const anEvent = {
 }
 
 describe('#outboxEventsController', () => {
-  let server
   const { answerWith, calls } = useBackendAnswers()
-
-  beforeAll(async () => {
-    server = await createServer()
-    await server.initialize()
-  })
-
-  afterAll(async () => {
-    await server.stop({ timeout: 0 })
-  })
+  const running = useAuthDisabledServer()
 
   const answerPerService = ({ outboxEvents, deadLetterQueue, replay }) =>
     answerWith((request) => {
@@ -55,7 +40,7 @@ describe('#outboxEventsController', () => {
     test('Should render the search form, and reach no backend, when no reference number is given', async () => {
       serving()
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events'
       })
@@ -87,7 +72,7 @@ describe('#outboxEventsController', () => {
         ]
       })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: `/animals/outbox-events?referenceNumber=${referenceNumber}`
       })
@@ -113,7 +98,7 @@ describe('#outboxEventsController', () => {
       const referenceNumber = 'GBN-AG-26-ABC123'
       serving({ events: [anEvent] })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: `/animals/outbox-events?referenceNumber=${referenceNumber}`
       })
@@ -130,7 +115,7 @@ describe('#outboxEventsController', () => {
     test('Should caption the page with the service this is, and submit its forms to the outbox routes under this journey', async () => {
       serving({ events: [anEvent] })
 
-      const { result } = await server.inject({
+      const { result } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
       })
@@ -151,7 +136,7 @@ describe('#outboxEventsController', () => {
     test('Should warn how many messages sit on the dead-letter queue when it is not empty', async () => {
       serving({ events: [anEvent], queueDepth: 3 })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
       })
@@ -166,7 +151,7 @@ describe('#outboxEventsController', () => {
     test('Should give no dead-letter warning when the queue is empty', async () => {
       serving({ events: [anEvent] })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
       })
@@ -186,7 +171,7 @@ describe('#outboxEventsController', () => {
         )
       })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123'
       })
@@ -199,7 +184,7 @@ describe('#outboxEventsController', () => {
     test('Should reach the gateway for no dead-letter check when the notification has no events', async () => {
       serving({ events: [] })
 
-      await server.inject({
+      await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABSENT'
       })
@@ -216,7 +201,7 @@ describe('#outboxEventsController', () => {
       const referenceNumber = 'DRAFT.IMP.2026.unknown'
       serving({ events: [] })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: `/animals/outbox-events?referenceNumber=${referenceNumber}`
       })
@@ -238,7 +223,7 @@ describe('#outboxEventsController', () => {
         deadLetterQueue: servesJson({ messages: [], approximate_count: 0 })
       })
 
-      const { statusCode } = await server.inject({
+      const { statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=DRAFT.IMP.2026.abc123'
       })
@@ -249,7 +234,7 @@ describe('#outboxEventsController', () => {
     test('Should confirm the replay after a replayed redirect', async () => {
       serving({ events: [anEvent] })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123&replayed=1'
       })
@@ -263,7 +248,7 @@ describe('#outboxEventsController', () => {
     test('Should show the replay failure after a replay-failed redirect', async () => {
       serving({ events: [anEvent] })
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/animals/outbox-events?referenceNumber=GBN-AG-26-ABC123&error=replay-failed'
       })
@@ -277,7 +262,7 @@ describe('#outboxEventsController', () => {
 
   describe('POST /animals/outbox-events/replay', () => {
     const replayRequest = (payload) =>
-      server.inject({
+      running.server.inject({
         method: 'POST',
         url: '/animals/outbox-events/replay',
         payload,

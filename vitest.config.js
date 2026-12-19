@@ -5,6 +5,10 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     clearMocks: true,
+    // LOG_FORMAT: write log lines as ECS JSON, the deployed format.
+    env: {
+      LOG_FORMAT: 'ecs'
+    },
     coverage: {
       provider: 'v8',
       reportsDirectory: './coverage',

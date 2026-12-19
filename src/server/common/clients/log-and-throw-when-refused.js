@@ -1,27 +1,37 @@
 import { createLogger } from '../helpers/logging/logger.js'
+import {
+  eventFields,
+  responseStatusFields,
+  tenantFields,
+  userFields
+} from '../helpers/logging/log-fields.js'
 
 const logger = createLogger()
 
-const referenceNumbersNamed = (referenceNumbers) =>
-  referenceNumbers ? `, referenceNumbers ${referenceNumbers.join(' ')}` : ''
-
-/**
- * Logs one line and throws when a backend refused the call, carrying the status
- * on the error so a route can answer with its own. The line names the backend
- * and any reference numbers in its message, and the status in
- * `http.response.status_code`.
- *
- * @param {Response} response - the backend's answer
- * @param {{doing: string, backend: string, referenceNumbers?: string[]}} call
- */
 export const logAndThrowWhenRefused = (response, call) => {
   if (response.ok) {
     return
   }
 
-  logger.error(
-    { http: { response: { status_code: response.status } } },
-    `${call.doing}: backend ${call.backend} answered ${response.status} ${response.statusText}${referenceNumbersNamed(call.referenceNumbers)}`
+  const FIRST_SERVER_FAILURE_STATUS = 500
+  const level = response.status < FIRST_SERVER_FAILURE_STATUS ? 'warn' : 'error'
+  const isSingleReference = call.referenceNumbers?.length === 1
+  logger[level](
+    {
+      ...responseStatusFields(response.status),
+      ...eventFields({
+        notificationReference: isSingleReference
+          ? call.referenceNumbers[0]
+          : undefined
+      }),
+      ...userFields({ userId: call.userId }),
+      ...tenantFields({
+        backend: call.backend,
+        statusText: response.statusText,
+        referenceNumbers: isSingleReference ? undefined : call.referenceNumbers
+      })
+    },
+    call.doing
   )
 
   const error = new Error(call.doing)

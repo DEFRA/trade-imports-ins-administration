@@ -76,7 +76,8 @@ export const notificationClient = {
     logAndThrowWhenRefused(response, {
       doing: 'Failed to replay outbox events',
       backend: animalsBackend.backend,
-      referenceNumbers: [referenceNumber]
+      referenceNumbers: [referenceNumber],
+      userId
     })
 
     return response.json()

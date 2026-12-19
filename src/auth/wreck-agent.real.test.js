@@ -1,7 +1,5 @@
 import { createServer } from 'node:http'
-import { Writable } from 'node:stream'
 import Wreck from '@hapi/wreck'
-import { pino } from 'pino'
 
 import {
   createRetryingKeepAliveAgent,
@@ -13,6 +11,11 @@ import {
   portNobodyListensOn
 } from '#/test-helpers/local-http-server.js'
 import { restoreWreckAgentAfterEach } from '#/test-helpers/restore-wreck-agent.js'
+import {
+  ecsError,
+  ecsLine,
+  cdpCheckedRecordingLogger
+} from '#/test-helpers/ecs-log-lines.js'
 
 const RETRY_WARNING = 'Connection did not open, retrying once'
 
@@ -32,29 +35,17 @@ const listenCountingConnections = async () => {
   return { server, port, connectionCount: () => connections }
 }
 
-const loggerCalling = (onLine) =>
-  pino(
-    { level: 'warn' },
-    new Writable({
-      write(chunk, _encoding, done) {
-        onLine(JSON.parse(chunk))
-        done()
-      }
-    })
-  )
-
 describe('#createRetryingKeepAliveAgent over a real connection', () => {
   test('Should connect on the second attempt after the first is refused, and log the retry with the port', async () => {
     const port = await portNobodyListensOn()
     const server = answeringWithUrl()
-    const warnings = []
     let serverListening
-    const agent = createRetryingKeepAliveAgent(
-      loggerCalling((line) => {
-        warnings.push({ msg: line.msg, port: line.port, code: line.err.code })
+    const logger = cdpCheckedRecordingLogger({
+      onLine: () => {
         serverListening = listen(server, port)
-      })
-    )
+      }
+    })
+    const agent = createRetryingKeepAliveAgent(logger)
 
     try {
       const { payload } = await Wreck.get(`http://127.0.0.1:${port}/keys`, {
@@ -63,8 +54,22 @@ describe('#createRetryingKeepAliveAgent over a real connection', () => {
       })
       await serverListening
 
-      expect({ warnings, payload }).toEqual({
-        warnings: [{ msg: RETRY_WARNING, port, code: 'ECONNREFUSED' }],
+      expect({ warnings: logger.entries, payload }).toEqual({
+        warnings: [
+          ecsLine({
+            level: 'warn',
+            message: RETRY_WARNING,
+            fields: {
+              server: { address: `127.0.0.1:${port}` },
+              error: {
+                ...ecsError(
+                  new Error(`connect ECONNREFUSED 127.0.0.1:${port}`)
+                ),
+                code: 'ECONNREFUSED'
+              }
+            }
+          })
+        ],
         payload: { url: '/keys' }
       })
     } finally {
@@ -75,17 +80,18 @@ describe('#createRetryingKeepAliveAgent over a real connection', () => {
 
   test('Should fail with the second refusal when the retry is refused too', async () => {
     const port = await portNobodyListensOn()
-    const warnings = []
-    const agent = createRetryingKeepAliveAgent(
-      loggerCalling((line) => warnings.push(line.msg))
-    )
+    const logger = cdpCheckedRecordingLogger()
+    const agent = createRetryingKeepAliveAgent(logger)
 
     try {
       const failure = await Wreck.get(`http://127.0.0.1:${port}/keys`, {
         agent
       }).catch((error) => error)
 
-      expect({ code: failure.code, warnings }).toEqual({
+      expect({
+        code: failure.code,
+        warnings: logger.entries.map(({ message }) => message)
+      }).toEqual({
         code: 'ECONNREFUSED',
         warnings: [RETRY_WARNING]
       })
@@ -96,7 +102,7 @@ describe('#createRetryingKeepAliveAgent over a real connection', () => {
 
   test('Should send calls made one after another over one connection', async () => {
     const { server, port, connectionCount } = await listenCountingConnections()
-    const agent = createRetryingKeepAliveAgent(loggerCalling(() => {}))
+    const agent = createRetryingKeepAliveAgent(cdpCheckedRecordingLogger())
 
     try {
       await Wreck.post(`http://127.0.0.1:${port}/token`, {
@@ -118,7 +124,7 @@ describe('#useRetryingKeepAliveAgentForWreck', () => {
 
   test('Should send a Wreck call made without an agent over a kept-alive connection', async () => {
     const { server, port, connectionCount } = await listenCountingConnections()
-    useRetryingKeepAliveAgentForWreck(loggerCalling(() => {}))
+    useRetryingKeepAliveAgentForWreck(cdpCheckedRecordingLogger())
 
     try {
       await Wreck.get(`http://127.0.0.1:${port}/openid-configuration`)

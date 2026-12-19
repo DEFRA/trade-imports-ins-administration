@@ -2,10 +2,12 @@ import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { plantsNotificationClient } from './plants-notification-client.js'
 import {
   refuses,
+  notOkAnswerLine,
   servesJson,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
-import { recordModuleLoggerError } from '#/test-helpers/module-logger-lines.js'
+
+import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 
 const PLANTS_BACKEND = 'http://localhost:8091'
 const TRACE_ID = 'trace-1'
@@ -13,7 +15,7 @@ const OPERATOR_ID = '1234567890'
 
 describe('#plantsNotificationClient', () => {
   const { answerWith, answerWithJson, calls, payloadOf } = useBackendAnswers()
-  const errors = recordModuleLoggerError()
+  const ecsLog = recordCdpCheckedLines()
 
   describe('#getAllReferenceNumbers', () => {
     test('Should ask the plants backend for the page given, counting from zero', async () => {
@@ -46,7 +48,7 @@ describe('#plantsNotificationClient', () => {
       ])
     })
 
-    test('Should throw, carrying the status, and log the refusal naming the plants backend, when the plants backend refuses the list call', async () => {
+    test('Should throw, carrying the status, and log one error line naming the plants backend, when the plants backend fails the list call', async () => {
       answerWith(() =>
         refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
       )
@@ -58,11 +60,16 @@ describe('#plantsNotificationClient', () => {
         status: statusCodes.serviceUnavailable,
         statusText: 'Service Unavailable'
       })
-      expect(
-        errors.entriesWith(
-          'Failed to get all notification reference numbers: backend plants-backend answered 503 Service Unavailable'
-        )
-      ).toHaveLength(1)
+
+      expect(ecsLog.lines()).toEqual([
+        notOkAnswerLine({
+          level: 'error',
+          message: 'Failed to get all notification reference numbers',
+          status: statusCodes.serviceUnavailable,
+          tenantMessage:
+            'backend plants-backend, statusText Service Unavailable'
+        })
+      ])
     })
   })
 
@@ -150,7 +157,7 @@ describe('#plantsNotificationClient', () => {
       expect(calls()).toEqual([])
     })
 
-    test('Should throw, carrying the status, when the plants backend refuses the clear', async () => {
+    test('Should throw, carrying the status, and log one warn line with the operator when the plants backend refuses the clear', async () => {
       answerWith(() => refuses(statusCodes.unauthorized, 'Unauthorized'))
 
       await expect(
@@ -160,6 +167,16 @@ describe('#plantsNotificationClient', () => {
         status: statusCodes.unauthorized,
         statusText: 'Unauthorized'
       })
+
+      expect(ecsLog.lines()).toEqual([
+        notOkAnswerLine({
+          level: 'warn',
+          message: 'Failed to delete all notifications',
+          status: statusCodes.unauthorized,
+          user: { id: OPERATOR_ID },
+          tenantMessage: 'backend plants-backend, statusText Unauthorized'
+        })
+      ])
     })
   })
 })
