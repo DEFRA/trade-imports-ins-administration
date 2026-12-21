@@ -98,7 +98,8 @@ export const journeyNotificationsClient = (journeyBackend) => ({
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete notifications',
       backend: journeyBackend.backend,
-      referenceNumbers
+      referenceNumbers,
+      userId
     })
   },
 
@@ -123,7 +124,8 @@ export const journeyNotificationsClient = (journeyBackend) => ({
 
     logAndThrowWhenRefused(response, {
       doing: 'Failed to delete all notifications',
-      backend: journeyBackend.backend
+      backend: journeyBackend.backend,
+      userId
     })
 
     return response.json()

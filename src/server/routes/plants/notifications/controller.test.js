@@ -1,37 +1,28 @@
-import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import {
   referenceNumberPage,
   refuses,
   useBackendAnswers
 } from '#/test-helpers/backend-answers.js'
-
-vi.mock('#/config/config.js', async (importOriginal) => {
-  const { authDisabledConfig } =
-    await import('#/test-helpers/auth-disabled-config.js')
-  return authDisabledConfig(importOriginal)
-})
+import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
+import {
+  ecsLine,
+  ecsRequestFields,
+  recordCdpCheckedLines
+} from '#/test-helpers/ecs-log-lines.js'
 
 const PLANTS_BACKEND = 'http://localhost:8091'
 
 describe('#plantsNotificationsController', () => {
-  let server
   const { answerWith, answerWithJson, calls, payloadOf } = useBackendAnswers()
-
-  beforeAll(async () => {
-    server = await createServer()
-    await server.initialize()
-  })
-
-  afterAll(async () => {
-    await server.stop({ timeout: 0 })
-  })
+  const ecsLog = recordCdpCheckedLines()
+  const running = useAuthDisabledServer()
 
   describe('GET /plants/notifications', () => {
     test('Should render the plant reference numbers with the controls for deleting them', async () => {
       answerWithJson(referenceNumberPage(['26-ABC123']))
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/plants/notifications'
       })
@@ -48,7 +39,7 @@ describe('#plantsNotificationsController', () => {
     test('Should offer the delete-all control, gated behind a typed confirmation, when there are plant notifications', async () => {
       answerWithJson(referenceNumberPage(['26-ABC123']))
 
-      const { result } = await server.inject({
+      const { result } = await running.server.inject({
         method: 'GET',
         url: '/plants/notifications'
       })
@@ -63,7 +54,7 @@ describe('#plantsNotificationsController', () => {
     test('Should tell the delete dialog the plants notifications route the browser deletes against', async () => {
       answerWithJson(referenceNumberPage(['26-ABC123']))
 
-      const { result } = await server.inject({
+      const { result } = await running.server.inject({
         method: 'GET',
         url: '/plants/notifications'
       })
@@ -80,7 +71,7 @@ describe('#plantsNotificationsController', () => {
         referenceNumberPage(['26-ABC123'], { page: 2, totalPages: 3 })
       )
 
-      await server.inject({
+      await running.server.inject({
         method: 'GET',
         url: '/plants/notifications?page=3'
       })
@@ -98,7 +89,7 @@ describe('#plantsNotificationsController', () => {
         referenceNumberPage([], { page: 9, totalElements: 3, totalPages: 1 })
       )
 
-      const { statusCode, headers } = await server.inject({
+      const { statusCode, headers } = await running.server.inject({
         method: 'GET',
         url: '/plants/notifications?page=10'
       })
@@ -110,7 +101,7 @@ describe('#plantsNotificationsController', () => {
     test('Should render the empty state when there are no plant notifications', async () => {
       answerWithJson(referenceNumberPage([]))
 
-      const { result, statusCode } = await server.inject({
+      const { result, statusCode } = await running.server.inject({
         method: 'GET',
         url: '/plants/notifications'
       })
@@ -125,7 +116,7 @@ describe('#plantsNotificationsController', () => {
     test('Should not offer the delete-all control when there are no plant notifications', async () => {
       answerWithJson(referenceNumberPage([]))
 
-      const { result } = await server.inject({
+      const { result } = await running.server.inject({
         method: 'GET',
         url: '/plants/notifications'
       })
@@ -138,7 +129,7 @@ describe('#plantsNotificationsController', () => {
         refuses(statusCodes.serviceUnavailable, 'Service Unavailable')
       )
 
-      const { statusCode } = await server.inject({
+      const { statusCode } = await running.server.inject({
         method: 'GET',
         url: '/plants/notifications'
       })
@@ -151,7 +142,7 @@ describe('#plantsNotificationsController', () => {
     test('Should ask the plants backend to delete the references given, and answer 204', async () => {
       answerWithJson({})
 
-      const { statusCode } = await server.inject({
+      const { statusCode } = await running.server.inject({
         method: 'DELETE',
         url: '/plants/notifications',
         payload: ['26-ABC123', '26-DEF456']
@@ -173,7 +164,7 @@ describe('#plantsNotificationsController', () => {
       async (_description, payload) => {
         answerWithJson({})
 
-        const { statusCode } = await server.inject({
+        const { statusCode } = await running.server.inject({
           method: 'DELETE',
           url: '/plants/notifications',
           payload
@@ -187,7 +178,7 @@ describe('#plantsNotificationsController', () => {
     test('Should answer 500 when the plants backend refuses the delete', async () => {
       answerWith(() => refuses(statusCodes.notFound, 'Not Found'))
 
-      const { statusCode } = await server.inject({
+      const { statusCode } = await running.server.inject({
         method: 'DELETE',
         url: '/plants/notifications',
         payload: ['26-MISSING']
@@ -201,7 +192,7 @@ describe('#plantsNotificationsController', () => {
     test('Should ask the plants backend to clear every notification, and answer with how many went', async () => {
       answerWithJson({ notificationsDeleted: 4231 })
 
-      const { statusCode, result } = await server.inject({
+      const { statusCode, result } = await running.server.inject({
         method: 'DELETE',
         url: '/plants/notifications/all'
       })
@@ -213,10 +204,34 @@ describe('#plantsNotificationsController', () => {
       ])
     })
 
+    test('Should log how many notifications went, in tenant.message, and the operator as user.id', async () => {
+      answerWithJson({ notificationsDeleted: 4231 })
+
+      await running.server.inject({
+        method: 'DELETE',
+        url: '/plants/notifications/all'
+      })
+
+      expect(
+        ecsLog.linesWithMessage('Deleted every plant notification')
+      ).toEqual([
+        ecsLine({
+          level: 'info',
+          message: 'Deleted every plant notification',
+          fields: {
+            url: { path: '/plants/notifications/all' },
+            ...ecsRequestFields('DELETE'),
+            user: { id: 'test-user-id' },
+            tenant: { message: 'notificationsDeleted 4231' }
+          }
+        })
+      ])
+    })
+
     test('Should answer with zero when the plants backend had nothing to clear', async () => {
       answerWithJson({ notificationsDeleted: 0 })
 
-      const { statusCode, result } = await server.inject({
+      const { statusCode, result } = await running.server.inject({
         method: 'DELETE',
         url: '/plants/notifications/all'
       })
@@ -228,7 +243,7 @@ describe('#plantsNotificationsController', () => {
     test('Should answer 500 when the plants backend refuses the clear', async () => {
       answerWith(() => refuses(statusCodes.unauthorized, 'Unauthorized'))
 
-      const { statusCode } = await server.inject({
+      const { statusCode } = await running.server.inject({
         method: 'DELETE',
         url: '/plants/notifications/all'
       })

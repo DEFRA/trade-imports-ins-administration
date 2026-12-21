@@ -3,6 +3,7 @@ import { notificationClient } from '#/server/common/clients/notification-client.
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { buildPagination } from '#/server/common/helpers/notifications-pagination.js'
 import {
+  deletedEveryNotificationFields,
   isDeletableReferenceList,
   isPastLastPage,
   operatorIdOf,
@@ -74,13 +75,14 @@ export const deleteNotificationsController = {
 export const deleteAllNotificationsController = {
   async handler(request, h) {
     const traceId = getTraceId() ?? 'test-trace-id'
+    const operatorId = await operatorIdOf(request)
     const { notificationsDeleted } = await notificationClient.deleteAll(
       traceId,
-      await operatorIdOf(request)
+      operatorId
     )
 
     request.logger.info(
-      { notificationsDeleted },
+      deletedEveryNotificationFields({ notificationsDeleted, operatorId }),
       'Deleted every animal notification'
     )
 

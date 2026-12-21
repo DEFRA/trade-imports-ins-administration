@@ -1,23 +1,14 @@
-import { vi } from 'vitest'
-
 import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
 import { refuses, useBackendAnswers } from '#/test-helpers/backend-answers.js'
-import {
-  recordModuleLoggerInfo,
-  recordModuleLoggerWarn
-} from '#/test-helpers/module-logger-lines.js'
+import { ecsLine, recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 import {
   restoreConfigAfterEach,
   setConfigForDescribe
 } from '#/test-helpers/test-config.js'
+import { useAuthDisabled } from '#/test-helpers/use-auth-disabled.js'
+import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 import { config, envVarNameOf } from '#/config/config.js'
-
-vi.mock('#/config/config.js', async (importOriginal) => {
-  const { authDisabledConfig } =
-    await import('#/test-helpers/auth-disabled-config.js')
-  return authDisabledConfig(importOriginal)
-})
 
 const sessionPageSettings = {
   'tradeImportsAuthApi.baseUrl': 'http://auth.test',
@@ -49,25 +40,15 @@ const signInUrlReturningTo = (returnPath) =>
   `http://localhost:3004/auth/next/sign-in?${new URLSearchParams({ returnPath })}`
 
 describe('#nextSessionController', () => {
-  let server
   setConfigForDescribe(sessionPageSettings)
   const { answerWith, answerWithJson, calls, headersOf } = useBackendAnswers()
-  const info = recordModuleLoggerInfo()
-  const warnings = recordModuleLoggerWarn()
-
-  beforeAll(async () => {
-    server = await createServer()
-    await server.initialize()
-  })
-
-  afterAll(async () => {
-    await server.stop({ timeout: 0 })
-  })
+  const ecsLog = recordCdpCheckedLines()
+  const running = useAuthDisabledServer()
 
   test('Should show the live session, and ask the auth service with the session cookie and the browser headers that tell a page load', async () => {
     answerWithJson(lukeAtTheRebels)
 
-    const { result, statusCode, headers } = await server.inject({
+    const { result, statusCode, headers } = await running.server.inject({
       method: 'GET',
       url: '/next/session',
       headers: { cookie: SESSION_COOKIE, ...pageLoadHeaders }
@@ -99,7 +80,7 @@ describe('#nextSessionController', () => {
   test('Should pass on no browser header the browser did not send', async () => {
     answerWithJson(lukeAtTheRebels)
 
-    await server.inject({
+    await running.server.inject({
       method: 'GET',
       url: '/next/session',
       headers: { cookie: SESSION_COOKIE }
@@ -113,7 +94,7 @@ describe('#nextSessionController', () => {
   })
 
   test('Should send the browser to sign in, returning to the page under its forwarded prefix with its query, without asking the auth service, when there is no session cookie', async () => {
-    const { statusCode, headers } = await server.inject({
+    const { statusCode, headers } = await running.server.inject({
       method: 'GET',
       url: '/next/session?from=dashboard',
       headers: { 'x-forwarded-prefix': '/administration' }
@@ -123,7 +104,7 @@ describe('#nextSessionController', () => {
       statusCode,
       location: headers.location,
       calls: calls(),
-      logged: info.entriesWith(
+      logged: ecsLog.linesWithMessage(
         'No live session, sending the browser to sign in'
       )
     }).toEqual({
@@ -133,16 +114,17 @@ describe('#nextSessionController', () => {
       ),
       calls: [],
       logged: [
-        {
-          fields: { event: { reason: 'no-session-cookie' } },
-          message: 'No live session, sending the browser to sign in'
-        }
+        ecsLine({
+          level: 'info',
+          message: 'No live session, sending the browser to sign in',
+          fields: { event: { reason: 'no-session-cookie' } }
+        })
       ]
     })
   })
 
   test('Should return to the page with no prefix when the request was not forwarded', async () => {
-    const { headers } = await server.inject({
+    const { headers } = await running.server.inject({
       method: 'GET',
       url: '/next/session'
     })
@@ -151,15 +133,15 @@ describe('#nextSessionController', () => {
   })
 
   test.each([
-    ['//evil.example', '"//evil.example"'],
-    ['administration', '"administration"'],
-    ['/administration/', '"/administration/"'],
-    ['/a b', '"/a b"'],
-    [`/${'x'.repeat(70)} y`, `"/${'x'.repeat(63)}"`]
+    ['//evil.example', '//evil.example'],
+    ['administration', 'administration'],
+    ['/administration/', '/administration/'],
+    ['/a b', '/a b'],
+    [`/${'x'.repeat(70)} y`, `/${'x'.repeat(63)}`]
   ])(
-    'Should leave a forwarded prefix of %s out of the return path, and log it at warn, cut to 64 characters',
+    'Should leave a forwarded prefix of %s out of the return path, and log it at warn in tenant.message, cut to 64 characters',
     async (forwardedPrefix, logged) => {
-      const { headers } = await server.inject({
+      const { headers } = await running.server.inject({
         method: 'GET',
         url: '/next/session',
         headers: { 'x-forwarded-prefix': forwardedPrefix }
@@ -167,12 +149,22 @@ describe('#nextSessionController', () => {
 
       expect({
         location: headers.location,
-        warned: warnings.entriesWith(
-          `X-Forwarded-Prefix is not a path, left out of the return path: ${logged}`
-        ).length
+        warned: ecsLog.linesWithMessage(
+          'Forwarded prefix is not a path, left out of the return path'
+        )
       }).toEqual({
         location: signInUrlReturningTo('/next/session'),
-        warned: 1
+        warned: [
+          ecsLine({
+            level: 'warn',
+            message:
+              'Forwarded prefix is not a path, left out of the return path',
+            fields: {
+              event: { reason: 'forwarded-prefix-refused' },
+              tenant: { message: `forwardedPrefix ${logged}` }
+            }
+          })
+        ]
       })
     }
   )
@@ -182,7 +174,7 @@ describe('#nextSessionController', () => {
     async (code) => {
       answerWith(() => sessionRefused(code))
 
-      const { statusCode, headers } = await server.inject({
+      const { statusCode, headers } = await running.server.inject({
         method: 'GET',
         url: '/next/session',
         headers: {
@@ -194,17 +186,18 @@ describe('#nextSessionController', () => {
       expect({
         statusCode,
         location: headers.location,
-        logged: info.entriesWith(
+        logged: ecsLog.linesWithMessage(
           'No live session, sending the browser to sign in'
         )
       }).toEqual({
         statusCode: statusCodes.redirectFound,
         location: signInUrlReturningTo('/administration/next/session'),
         logged: [
-          {
-            fields: { event: { reason: code } },
-            message: 'No live session, sending the browser to sign in'
-          }
+          ecsLine({
+            level: 'info',
+            message: 'No live session, sending the browser to sign in',
+            fields: { event: { reason: code } }
+          })
         ]
       })
     }
@@ -215,7 +208,7 @@ describe('#nextSessionController', () => {
       refuses(statusCodes.internalServerError, 'Internal Server Error')
     )
 
-    const { statusCode } = await server.inject({
+    const { statusCode } = await running.server.inject({
       method: 'GET',
       url: '/next/session',
       headers: { cookie: SESSION_COOKIE }
@@ -226,11 +219,12 @@ describe('#nextSessionController', () => {
 })
 
 describe('#nextSessionController switched off', () => {
-  const info = recordModuleLoggerInfo()
+  useAuthDisabled()
+  const ecsLog = recordCdpCheckedLines()
   restoreConfigAfterEach(Object.keys(sessionPageSettings))
 
   test.each(Object.keys(sessionPageSettings))(
-    'Should answer 404 Not Found, and log the variable that sets it as missing, when %s is not set',
+    'Should answer 404 Not Found, and log the variable that sets it as missing in tenant.message, when %s is not set',
     async (key) => {
       const envVar = envVarNameOf(key)
       for (const [settingKey, value] of Object.entries(sessionPageSettings)) {
@@ -247,14 +241,20 @@ describe('#nextSessionController switched off', () => {
       await server.stop({ timeout: 0 })
       expect({
         statusCode,
-        logged: info.entriesWith(`/next/session not served: ${envVar} not set`)
+        logged: ecsLog.linesWithMessage(
+          'Session page not served, its settings are not set'
+        )
       }).toEqual({
         statusCode: statusCodes.notFound,
         logged: [
-          {
-            fields: { event: { reason: 'next-session-not-configured' } },
-            message: `/next/session not served: ${envVar} not set`
-          }
+          ecsLine({
+            level: 'info',
+            message: 'Session page not served, its settings are not set',
+            fields: {
+              event: { reason: 'next-session-not-configured' },
+              tenant: { message: `missingSettings ${envVar}` }
+            }
+          })
         ]
       })
     }

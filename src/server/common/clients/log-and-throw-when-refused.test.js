@@ -1,5 +1,6 @@
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-import { recordModuleLoggerError } from '#/test-helpers/module-logger-lines.js'
+import { notOkAnswerLine } from '#/test-helpers/backend-answers.js'
+import { recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 import { logAndThrowWhenRefused } from './log-and-throw-when-refused.js'
 
 const answered = (status, statusText) => ({
@@ -9,16 +10,17 @@ const answered = (status, statusText) => ({
 })
 
 describe('#logAndThrowWhenRefused', () => {
-  const errors = recordModuleLoggerError()
+  const ecsLog = recordCdpCheckedLines()
 
-  test('Should log the status as http.response.status_code, and the backend and reference numbers in the message, then throw carrying the status', () => {
+  test('Should log a failure at error with the backend, the references and the operator, then throw carrying the status', () => {
     const refusal = () =>
       logAndThrowWhenRefused(
         answered(statusCodes.serviceUnavailable, 'Service Unavailable'),
         {
           doing: 'Failed to delete notifications',
           backend: 'plants-backend',
-          referenceNumbers: ['26-ABC123', '26-DEF456']
+          referenceNumbers: ['26-ABC123', '26-DEF456'],
+          userId: 'user-1'
         }
       )
 
@@ -29,35 +31,44 @@ describe('#logAndThrowWhenRefused', () => {
         statusText: 'Service Unavailable'
       })
     )
-    expect(
-      errors.entriesWith(
-        'Failed to delete notifications: backend plants-backend answered 503 Service Unavailable, referenceNumbers 26-ABC123 26-DEF456'
-      )
-    ).toEqual([
-      {
-        fields: {
-          http: { response: { status_code: statusCodes.serviceUnavailable } }
-        },
-        message:
-          'Failed to delete notifications: backend plants-backend answered 503 Service Unavailable, referenceNumbers 26-ABC123 26-DEF456'
-      }
+    expect(ecsLog.lines()).toEqual([
+      notOkAnswerLine({
+        level: 'error',
+        message: 'Failed to delete notifications',
+        status: statusCodes.serviceUnavailable,
+        user: { id: 'user-1' },
+        tenantMessage:
+          'backend plants-backend, statusText Service Unavailable, referenceNumbers 26-ABC123,26-DEF456'
+      })
     ])
   })
 
-  test('Should name no reference numbers when the call has none', () => {
+  test('Should log a refusal at warn, with one reference as event.reference', () => {
     expect(() =>
-      logAndThrowWhenRefused(
-        answered(statusCodes.unauthorized, 'Unauthorized'),
-        {
-          doing: 'Failed to start DLQ replay-all',
-          backend: 'dynamics-gateway'
-        }
-      )
-    ).toThrow('Failed to start DLQ replay-all')
-    expect(
-      errors.entriesWith(
-        'Failed to start DLQ replay-all: backend dynamics-gateway answered 401 Unauthorized'
-      )
-    ).toHaveLength(1)
+      logAndThrowWhenRefused(answered(statusCodes.notFound, 'Not Found'), {
+        doing: 'Failed to get outbox events',
+        backend: 'animals-backend',
+        referenceNumbers: ['GBN-AG-26-ABC123']
+      })
+    ).toThrow('Failed to get outbox events')
+    expect(ecsLog.lines()).toEqual([
+      notOkAnswerLine({
+        level: 'warn',
+        message: 'Failed to get outbox events',
+        status: statusCodes.notFound,
+        event: { reference: 'GBN-AG-26-ABC123' },
+        tenantMessage: 'backend animals-backend, statusText Not Found'
+      })
+    ])
+  })
+
+  test('Should log and throw nothing when the backend answers ok', () => {
+    expect(() =>
+      logAndThrowWhenRefused(answered(statusCodes.ok, 'OK'), {
+        doing: 'Failed to start DLQ replay-all',
+        backend: 'dynamics-gateway'
+      })
+    ).not.toThrow()
+    expect(ecsLog.lines()).toEqual([])
   })
 })

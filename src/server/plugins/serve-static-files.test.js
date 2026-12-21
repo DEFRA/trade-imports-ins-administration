@@ -1,29 +1,12 @@
-import { vi } from 'vitest'
-
-import { createServer } from '#/server/server.js'
 import { statusCodes } from '#/server/common/constants/status-codes.js'
-
-vi.mock('#/config/config.js', async (importOriginal) => {
-  const { authDisabledConfig } =
-    await import('#/test-helpers/auth-disabled-config.js')
-  return authDisabledConfig(importOriginal)
-})
+import { useAuthDisabledServer } from '#/test-helpers/use-auth-disabled-server.js'
 
 describe('#serveStaticFiles', () => {
-  let server
+  const running = useAuthDisabledServer()
 
   describe('When secure context is disabled', () => {
-    beforeEach(async () => {
-      server = await createServer()
-      await server.initialize()
-    })
-
-    afterEach(async () => {
-      await server.stop({ timeout: 0 })
-    })
-
     test('Should serve favicon as expected', async () => {
-      const { statusCode } = await server.inject({
+      const { statusCode } = await running.server.inject({
         method: 'GET',
         url: '/favicon.ico'
       })

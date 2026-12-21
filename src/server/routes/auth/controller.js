@@ -12,24 +12,15 @@ export const authController = {
   },
   signinOidc: {
     handler: async function (request, h) {
-      // If the user is not authenticated, redirect to the home page
-      // This should only occur if the user tries to access the sign-in page directly and not part of the sign-in flow
-      // eg if the user has bookmarked the Defra Identity sign-in page or they have signed out and tried to go back in the browser
       if (!request.auth.isAuthenticated) {
-        // When Bell can't authenticate the callback, `mode: try` means we need to inspect `request.auth.error`
-        // to understand whether it was a state/nonce mismatch, token exchange failure, or cookie decode issue.
         request.logger?.error(
-          {
-            bellError: request.auth.error,
-            state: request.query?.state
-          },
+          { err: request.auth.error },
           'Bell auth failed for /auth/sign-in-oidc'
         )
         return h.view('auth/unauthorised')
       }
 
       const { profile, token, refreshToken } = request.auth.credentials
-      // verify token returned from Defra Identity against public key
       try {
         await verifyToken(token)
       } catch (err) {
@@ -40,17 +31,12 @@ export const authController = {
         return h.view('auth/unauthorised')
       }
 
-      // Typically permissions for the selected organisation would be available in the `roles` property of the token
-      // However, when signing in with RPA credentials, the roles only include the role name and not the permissions
-      // Therefore, we need to make additional API calls to get the permissions from Siti Agri
-      // These calls are authenticated using the token returned from Defra Identity
       const { role, scope } = await getPermissions(
         profile.crn,
         profile.organisationId,
         token
       )
 
-      // Store token and all useful data in the session cache
       await request.server.app.cache.set(profile.sessionId, {
         isAuthenticated: true,
         ...profile,
@@ -60,13 +46,10 @@ export const authController = {
         refreshToken
       })
 
-      // Create a new session using cookie authentication strategy which is used for all subsequent requests
       request.cookieAuth.set({ sessionId: profile.sessionId })
 
-      // Redirect user to the page they were trying to access before signing in or to the home page if no redirect was set
       const redirect = request.yar.get('redirect') ?? '/'
       request.yar.clear('redirect')
-      // Ensure redirect is a relative path to prevent redirect attacks
       const safeRedirect = safeRedirectPath(redirect)
       return h.redirect(safeRedirect)
     }
@@ -86,13 +69,10 @@ export const authController = {
   signoutOidc: {
     handler: async function (request, h) {
       if (request.auth.isAuthenticated) {
-        // OIDC sign-out callback includes `state` for CSRF protection.
-        // Only validate if it is present to avoid breaking local logout flows.
         if (request.query?.state) {
           validateState(request, request.query.state)
         }
         if (request.auth.credentials?.sessionId) {
-          // Clear the session cache
           await request.server.app.cache.drop(
             request.auth.credentials.sessionId
           )
@@ -109,12 +89,8 @@ export const authController = {
   },
   organisation: {
     handler: async function (request, h) {
-      // Should never be called as the user should no longer be authenticated with `defra-id` after initial sign in
-      // The strategy should redirect the user to the sign in page and they will rejoin the service at the /auth/sign-in-oidc route
-      // Adding as safeguard
       const redirect = request.yar.get('redirect') ?? '/'
       request.yar.clear('redirect')
-      // Ensure redirect is a relative path to prevent redirect attacks
       const safeRedirect = safeRedirectPath(redirect)
       return h.redirect(safeRedirect)
     }

@@ -1,5 +1,7 @@
 import { getOidcConfig } from './get-oidc-config.js'
 import { config } from '#/config/config.js'
+import { tenantFields } from '#/server/common/helpers/logging/log-fields.js'
+import { markErrorLogged } from '#/server/common/helpers/logging/logged-error.js'
 
 const SECOND_MS = 1000
 const RETRY_DELAYS_MS = [SECOND_MS, 2 * SECOND_MS, 4 * SECOND_MS]
@@ -14,16 +16,18 @@ async function getOidcConfigWithRetry(logger) {
       return await getOidcConfig()
     } catch (err) {
       const delayMs = RETRY_DELAYS_MS[attempt - 1]
+      const logFields = {
+        err,
+        url: { full: discoveryUrl },
+        ...tenantFields({ attempt })
+      }
       if (delayMs === undefined) {
-        throw new Error(
-          `OIDC discovery at ${discoveryUrl} failed after ${attempt} attempts`,
-          { cause: err }
+        logger.error(logFields, 'OIDC discovery failed')
+        throw markErrorLogged(
+          new Error('OIDC discovery failed', { cause: err })
         )
       }
-      logger.warn(
-        { err, discoveryUrl, attempt },
-        'OIDC discovery failed, retrying'
-      )
+      logger.warn(logFields, 'OIDC discovery failed, retrying')
       await wait(delayMs)
     }
   }
