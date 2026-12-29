@@ -80,6 +80,17 @@ With no proxy the clients' `fetch` and Wreck calls keep Node's defaults, and so 
 CI set no proxy, so [`setup-proxy.real.test.js`](src/server/common/helpers/proxy/setup-proxy.real.test.js) sends a real
 `fetch` and a real Wreck call, over HTTP and HTTPS, through a local recording proxy and checks the request lines it saw.
 
+## Content security policy and shutdown
+
+[`contentSecurityPolicy`](src/server/plugins/content-security-policy.js) sets one `Content-Security-Policy` header, in an
+`onPreResponse` extension, on every response that is HTML or has no content type yet, apart from OPTIONS requests. It
+sends no nonce, because no template reads one, and none of the old-browser variants (`X-WebKit-CSP`,
+`X-Content-Security-Policy`), which only browsers that cannot reach a GOV.UK service read.
+
+[`stopOnShutdownSignals`](src/server/plugins/graceful-stop.js) stops the server on SIGINT or SIGTERM, letting requests in
+flight finish for up to ten seconds while it refuses new connections, then exits. It listens for the signals only while
+the server runs, so tests that start and stop servers leave no listeners behind.
+
 ## The session page
 
 `GET /next/session` shows the INS session the `__Host-ins-session` cookie names: the user's name, organisation, approved
