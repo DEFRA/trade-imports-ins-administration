@@ -6,6 +6,7 @@ import { config } from '#/config/config.js'
 import { close, listen } from '#/test-helpers/local-http-server.js'
 import { listenAsRecordingProxy } from '#/test-helpers/recording-proxy.js'
 import { restoreConfigAfterEach } from '#/test-helpers/test-config.js'
+import { restoreWreckAgentAfterEach } from '#/test-helpers/restore-wreck-agent.js'
 import { setupProxy } from './setup-proxy.js'
 
 const answerWithUrl = (request, response) => {
@@ -15,8 +16,8 @@ const answerWithUrl = (request, response) => {
 
 describe('setupProxy through a real proxy', () => {
   restoreConfigAfterEach(['httpProxy'])
+  restoreWreckAgentAfterEach()
   const originalDispatcher = getGlobalDispatcher()
-  const originalWreckAgents = { ...Wreck.agents }
   let proxy
   let proxyUrl
   let requestLines
@@ -31,7 +32,6 @@ describe('setupProxy through a real proxy', () => {
 
   afterEach(() => {
     setGlobalDispatcher(originalDispatcher)
-    Object.assign(Wreck.agents, originalWreckAgents)
     requestLines.length = 0
   })
 
