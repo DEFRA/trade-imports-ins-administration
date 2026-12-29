@@ -16,7 +16,7 @@
     "format": "prettier --write \"src/**/*.js\" \"**/*.{js,cjs,md,json,config.js,test.js}\"",
     "format:check": "prettier --check \"src/**/*.js\" \"**/*.{js,cjs,md,json,config.js,test.js}\"",
     "git:pre-commit-hook": "npm run security-audit && npm run format:check && npm run lint && npm test",
-    "lint": "run-s lint:js lint:templates lint:scss",
+    "lint": "run-s lint:js lint:templates lint:scss lint:deps",
     "lint:js": "eslint .",
     "lint:js:fix": "eslint . --fix",
     "lint:templates": "node eslint-rules/template-comments.js",
@@ -29,7 +29,8 @@
     "prestart": "npm run build:frontend",
     "start": "NODE_ENV=production node .",
     "setup:husky": "node -e \"try { (await import('husky')).default() } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e }\" --input-type module",
-    "test:redis-cluster": "PERSISTENCE_IT_MODE=testcontainer TZ=UTC vitest run src/server/common/helpers/redis-client.cluster-tls.integration.test.js --no-coverage"
+    "test:redis-cluster": "PERSISTENCE_IT_MODE=testcontainer TZ=UTC vitest run src/server/common/helpers/redis-client.cluster-tls.integration.test.js --no-coverage",
+    "lint:deps": "knip --include dependencies,unlisted,binaries,unresolved"
   },
   "imports": {
     "#/*": "./src/*",
@@ -56,8 +57,6 @@
     "@hapi/yar": "11.0.3",
     "convict": "6.2.5",
     "convict-format-with-validator": "6.2.0",
-    "cssnano": "10.2.0",
-    "cssnano-preset-default": "9.8.0",
     "date-fns": "4.4.0",
     "govuk-frontend": "6.6.0",
     "hapi-pino": "13.0.0",
@@ -78,6 +77,7 @@
     "cheerio": "1.2.0",
     "eslint": "10.17.0",
     "husky": "9.1.7",
+    "knip": "6.57.0",
     "neostandard": "0.14.2",
     "nodemon": "3.1.14",
     "npm-run-all": "4.1.5",

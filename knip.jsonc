@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  // Loaded by name at runtime, not imported: pino-pretty as a pino transport,
+  // husky by a dynamic import in setup:husky.
+  "ignoreDependencies": ["pino-pretty", "husky"],
+  // Installed on the machine: openssl for the Redis cluster test certificate.
+  "ignoreBinaries": ["openssl"]
+}
