@@ -61,6 +61,15 @@ matches the service name. e.g. `my-service` will have access to everything in Re
 If your service does not require a session cache to be shared between instances or if you don't require Redis, you can
 disable setting `SESSION_CACHE_ENGINE=false` or changing the default value in `src/config/index.js`.
 
+On CDP the session cache is a Redis Cluster reached over TLS, trusted through a certificate in a `TRUSTSTORE_` variable
+that `@defra/hapi-secure-context` adds. The stack and CI run one plain Redis, so `npm run test:redis-cluster` takes that
+path instead: it starts a three-node Redis cluster that accepts only TLS in Testcontainers, trusted only through a
+self-signed certificate in `TRUSTSTORE_REDIS_CLUSTER`, then writes a session too large for the cookie and reads it back
+through the server `createServer` builds. It needs Docker and `openssl`, and host ports 6379 to 6381 free (the workspace
+stack publishes its Redis on 6379, so stop the stack first), because each node announces its own port to the client. CI
+runs it in Run Pull Request Checks; the default `npm test` skips it. The cluster's image is the `FROM` line of
+[`test-helpers/containers/redis.Dockerfile`](test-helpers/containers/redis.Dockerfile), which Dependabot moves.
+
 ## Proxy
 
 On CDP every outbound call goes through the forward proxy `HTTP_PROXY` names, and CDP sets it when it deploys the

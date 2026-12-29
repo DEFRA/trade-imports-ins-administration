@@ -28,7 +28,8 @@
     "server:debug": "nodemon --inspect-brk=0.0.0.0 --ext js,json --legacy-watch --watch ./src/server --watch ./src/config --env-file-if-exists=.env ./src",
     "prestart": "npm run build:frontend",
     "start": "NODE_ENV=production node .",
-    "setup:husky": "node -e \"try { (await import('husky')).default() } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e }\" --input-type module"
+    "setup:husky": "node -e \"try { (await import('husky')).default() } catch (e) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e }\" --input-type module",
+    "test:redis-cluster": "PERSISTENCE_IT_MODE=testcontainer TZ=UTC vitest run src/server/common/helpers/redis-client.cluster-tls.integration.test.js --no-coverage"
   },
   "imports": {
     "#/*": "./src/*",
@@ -84,6 +85,7 @@
     "sass-embedded": "1.109.0",
     "stylelint": "17.16.0",
     "stylelint-config-gds": "3.0.0",
+    "testcontainers": "12.2.3",
     "vite": "8.4.4",
     "vitest": "5.1.2",
     "vitest-fetch-mock": "0.4.5"
