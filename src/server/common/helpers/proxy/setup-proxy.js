@@ -14,7 +14,7 @@ const proxyWreckCallsTo = (proxyUrl) => {
 
 /**
  * When HTTP_PROXY is set, sends every fetch and every Wreck call in the
- * process, Bell's included, through that proxy.
+ * process through that proxy.
  */
 export function setupProxy() {
   const proxyUrl = config.get('httpProxy')
