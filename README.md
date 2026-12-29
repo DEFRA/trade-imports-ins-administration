@@ -63,15 +63,22 @@ disable setting `SESSION_CACHE_ENGINE=false` or changing the default value in `s
 
 ## Proxy
 
-We are using forward-proxy which is set up by default. Services are automatically configured with the proxy environment variables when deployed.
+On CDP every outbound call goes through the forward proxy `HTTP_PROXY` names, and CDP sets it when it deploys the
+service. [`setupProxy`](src/server/common/helpers/proxy/setup-proxy.js) wires it one way when it is set:
 
-Node.js 26 uses these variables to route outbound HTTP(S) requests through the proxy:
+- `fetch`: npm undici's `ProxyAgent` is the global dispatcher, so every client's `fetch` goes through the proxy. An
+  `http://` target is sent to the proxy as an absolute URL, and an `https://` target as a `CONNECT` tunnel.
+- Wreck, and Bell through it: Node's own `http.Agent` and `https.Agent` with `proxyEnv`, so no package patches Node's
+  HTTP modules for the whole process.
 
-NODE_USE_ENV_PROXY=1
-HTTPS_PROXY=...
-NO_PROXY=...
+Only `HTTP_PROXY`, through config, decides whether a call goes through the proxy: `http_proxy`, `HTTPS_PROXY`,
+`https_proxy` and `NO_PROXY` are not read, so every call, `cdp-int` hosts included, goes through the proxy as CDP designs
+it. `NODE_USE_ENV_PROXY=1` was not chosen: it reaches only Node's default agents and the default fetch dispatcher, not
+Wreck's own agents, and it is read once at process start, so no test could switch it.
 
-No additional proxy configuration is required in the service.
+With no proxy the clients' `fetch` and Wreck calls keep Node's defaults, and so do their connect timeouts. The stack and
+CI set no proxy, so [`setup-proxy.real.test.js`](src/server/common/helpers/proxy/setup-proxy.real.test.js) sends a real
+`fetch` and a real Wreck call, over HTTP and HTTPS, through a local recording proxy and checks the request lines it saw.
 
 ## The session page
 
