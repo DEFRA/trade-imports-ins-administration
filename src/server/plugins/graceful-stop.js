@@ -1,4 +1,5 @@
 import { createLogger } from '../common/helpers/logging/logger.js'
+import { tenantFields } from '../common/helpers/logging/log-fields.js'
 
 const shutdownSignals = ['SIGINT', 'SIGTERM']
 
@@ -13,7 +14,7 @@ const stopThenExit = async (server, logger) => {
 }
 
 /**
- * On SIGINT or SIGTERM, stops the server, letting requests in flight finish
+ * On SIGINT or SIGTERM, logs the signal and stops the server, letting requests in flight finish
  * for up to ten seconds while refusing new connections, then exits the
  * process: with 0 once stopped, or with 1 if stopping fails.
  * @satisfies {import('@hapi/hapi').Plugin}
@@ -24,11 +25,15 @@ const stopOnShutdownSignals = {
     register(server) {
       const logger = createLogger()
       let stopping
-      const onShutdownSignal = () => {
+      const onShutdownSignal = (signal) => {
         if (stopping) {
           logger.info('Server is already in stopping phase')
           return stopping
         }
+        logger.info(
+          tenantFields({ signal }),
+          'Stopping server on shutdown signal'
+        )
         stopping = stopThenExit(server, logger)
         return stopping
       }

@@ -2,6 +2,7 @@ import hapi from '@hapi/hapi'
 import { vi } from 'vitest'
 
 import { stopOnShutdownSignals } from './graceful-stop.js'
+import { ecsLine, recordCdpCheckedLines } from '#/test-helpers/ecs-log-lines.js'
 
 const startServerWithSlowRoute = async (releaseSlowRequest) => {
   const server = hapi.server({ host: '127.0.0.1', port: 0 })
@@ -40,12 +41,14 @@ const exitCalled = () => {
 }
 
 describe('stopOnShutdownSignals', () => {
+  const ecsLog = recordCdpCheckedLines()
+
   afterEach(() => {
     vi.restoreAllMocks()
   })
 
   test.each(['SIGTERM', 'SIGINT'])(
-    'on %s, finishes the request in flight, refuses new connections and exits with 0',
+    'on %s, logs the signal, finishes the request in flight, refuses new connections and exits with 0',
     async (signal) => {
       let releaseSlowRequest
       const slowRequestReleased = new Promise((resolve) => {
@@ -58,7 +61,7 @@ describe('stopOnShutdownSignals', () => {
         expect(await openConnections(server.listener)).toBe(1)
       )
 
-      process.emit(signal)
+      process.emit(signal, signal)
       await vi.waitFor(() => expect(server.listener.listening).toBe(false))
       releaseSlowRequest()
       const response = await inFlight
@@ -67,6 +70,9 @@ describe('stopOnShutdownSignals', () => {
         status: response.status,
         body: await response.text(),
         exitCode: await exited,
+        stopLines: ecsLog.linesWithMessage(
+          'Stopping server on shutdown signal'
+        ),
         newConnection: await fetch(`${server.info.uri}/slow`).then(
           () => 'accepted',
           (error) => error.cause.code
@@ -75,6 +81,13 @@ describe('stopOnShutdownSignals', () => {
         status: 200,
         body: 'finished',
         exitCode: 0,
+        stopLines: [
+          ecsLine({
+            level: 'info',
+            message: 'Stopping server on shutdown signal',
+            fields: { tenant: { message: `signal ${signal}` } }
+          })
+        ],
         newConnection: 'ECONNREFUSED'
       })
     }
@@ -90,8 +103,8 @@ describe('stopOnShutdownSignals with a signal repeated while stopping', () => {
     const server = await startServerWithSlowRoute(Promise.resolve())
     const exited = exitCalled()
 
-    process.emit('SIGTERM')
-    process.emit('SIGTERM')
+    process.emit('SIGTERM', 'SIGTERM')
+    process.emit('SIGTERM', 'SIGTERM')
     await exited
 
     expect(server.listener.listening).toBe(false)

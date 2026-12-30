@@ -1,5 +1,5 @@
 {
-  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "$schema": "node_modules/knip/schema-jsonc.json",
   // Loaded by name at runtime, not imported: pino-pretty as a pino transport,
   // husky by a dynamic import in setup:husky.
   "ignoreDependencies": ["pino-pretty", "husky"],
