@@ -3,15 +3,6 @@
 # file and regenerate. A hand edit here fails `--check`.
 version: 2
 
-multi-ecosystem-groups:
-  # The docker and docker-compose updates below share an image, so they move
-  # together on this schedule, local time.
-  docker-images:
-    schedule:
-      interval: weekly
-      time: '10:30'
-      timezone: 'Europe/London'
-
 updates:
   # Update npm packages
   - package-ecosystem: npm
@@ -44,18 +35,6 @@ updates:
         patterns:
           - 'vitest'
           - '@vitest/*'
-
-      # On CDP every outbound fetch, Wreck and Bell call goes through the
-      # proxy these packages wire, and CI and the stack set no proxy, so a
-      # bump of one alone merges on green and can break every outbound call on
-      # CDP. Each service's real-proxy test proves the pair together, so they
-      # move in one pull request. Once every service wires the proxy without
-      # global-agent, the set holds undici alone.
-      outbound-proxy:
-        applies-to: version-updates
-        patterns:
-          - 'undici'
-          - 'global-agent'
 
       # One rolling PR for every other patch and minor bump. Majors match no
       # group, so Dependabot raises each one on its own: they are the
@@ -157,31 +136,15 @@ updates:
   # Update the images Dockerfiles are built from
   - package-ecosystem: docker
     directory: /test-helpers/containers
+    open-pull-requests-limit: 10
 
     # Wait 7 days after a release before proposing it, so a broken release is
     # usually withdrawn first.
     cooldown:
       default-days: 7
 
-    # An image is written in both Dockerfiles and Compose files, so both
-    # updates join one group and one pull request moves every image, on the
-    # group schedule.
-    multi-ecosystem-group: docker-images
-    patterns:
-      - '*'
-
-  # Update the images Compose files run
-  - package-ecosystem: docker-compose
-    directory: /
-
-    # Wait 7 days after a release before proposing it, so a broken release is
-    # usually withdrawn first.
-    cooldown:
-      default-days: 7
-
-    # An image is written in both Dockerfiles and Compose files, so both
-    # updates join one group and one pull request moves every image, on the
-    # group schedule.
-    multi-ecosystem-group: docker-images
-    patterns:
-      - '*'
+    # Check for updates on this schedule, local time
+    schedule:
+      interval: weekly
+      time: '10:30'
+      timezone: 'Europe/London'
