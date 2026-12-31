@@ -2,10 +2,17 @@ import { afterEach } from 'vitest'
 import Wreck from '@hapi/wreck'
 
 export function restoreWreckAgentAfterEach() {
-  const originalAgent = Wreck.agents.http
+  const originalAgents = {
+    http: Wreck.agents.http,
+    https: Wreck.agents.https
+  }
 
   afterEach(() => {
-    Wreck.agents.http.destroy()
-    Wreck.agents.http = originalAgent
+    for (const [protocol, originalAgent] of Object.entries(originalAgents)) {
+      if (Wreck.agents[protocol] !== originalAgent) {
+        Wreck.agents[protocol].destroy()
+        Wreck.agents[protocol] = originalAgent
+      }
+    }
   })
 }

@@ -23,7 +23,6 @@ Core delivery platform Node.js Frontend Template.
 - [Docker](#docker)
   - [Development image](#development-image)
   - [Production image](#production-image)
-  - [Docker Compose](#docker-compose)
   - [Dependabot](#dependabot)
   - [SonarCloud](#sonarcloud)
 - [Licence](#licence)
@@ -61,17 +60,44 @@ matches the service name. e.g. `my-service` will have access to everything in Re
 If your service does not require a session cache to be shared between instances or if you don't require Redis, you can
 disable setting `SESSION_CACHE_ENGINE=false` or changing the default value in `src/config/index.js`.
 
+On CDP the session cache is a Redis Cluster reached over TLS, trusted through a certificate in a `TRUSTSTORE_` variable
+that `@defra/hapi-secure-context` adds. The stack and CI run one plain Redis, so `npm run test:redis-cluster` takes that
+path instead: it starts a three-node Redis cluster that accepts only TLS in Testcontainers, trusted only through a
+self-signed certificate in `TRUSTSTORE_REDIS_CLUSTER`, then writes a session too large for the cookie and reads it back
+through the server `createServer` builds. It needs Docker and `openssl`, and host ports 6379 to 6381 free (the workspace
+stack publishes its Redis on 6379, so stop the stack first), because each node announces its own port to the client. CI
+runs it in Run Pull Request Checks; the default `npm test` skips it. The cluster's image is the `FROM` line of
+[`test-helpers/containers/redis.Dockerfile`](test-helpers/containers/redis.Dockerfile), which Dependabot moves.
+
 ## Proxy
 
-We are using forward-proxy which is set up by default. Services are automatically configured with the proxy environment variables when deployed.
+On CDP every outbound call goes through the forward proxy `HTTP_PROXY` names, and CDP sets it when it deploys the
+service. [`setupProxy`](src/server/common/helpers/proxy/setup-proxy.js) wires it one way when it is set:
 
-Node.js 26 uses these variables to route outbound HTTP(S) requests through the proxy:
+- `fetch`: npm undici's `ProxyAgent` is the global dispatcher, so every client's `fetch` goes through the proxy. An
+  `http://` target is sent to the proxy as an absolute URL, and an `https://` target as a `CONNECT` tunnel.
+- Wreck, and Bell through it: Node's own `http.Agent` and `https.Agent` with `proxyEnv`, so no package patches Node's
+  HTTP modules for the whole process.
 
-NODE_USE_ENV_PROXY=1
-HTTPS_PROXY=...
-NO_PROXY=...
+Only `HTTP_PROXY`, through config, decides whether a call goes through the proxy: `http_proxy`, `HTTPS_PROXY`,
+`https_proxy` and `NO_PROXY` are not read, so every call, `cdp-int` hosts included, goes through the proxy as CDP designs
+it. `NODE_USE_ENV_PROXY=1` was not chosen: it reaches only Node's default agents and the default fetch dispatcher, not
+Wreck's own agents, and it is read once at process start, so no test could switch it.
 
-No additional proxy configuration is required in the service.
+With no proxy the clients' `fetch` and Wreck calls keep Node's defaults, and so do their connect timeouts. The stack and
+CI set no proxy, so [`setup-proxy.real.test.js`](src/server/common/helpers/proxy/setup-proxy.real.test.js) sends a real
+`fetch` and a real Wreck call, over HTTP and HTTPS, through a local recording proxy and checks the request lines it saw.
+
+## Content security policy and shutdown
+
+[`contentSecurityPolicy`](src/server/plugins/content-security-policy.js) sets one `Content-Security-Policy` header, in an
+`onPreResponse` extension, on every response that is HTML or has no content type yet, apart from OPTIONS requests. It
+sends no nonce, because no template reads one, and none of the old-browser variants (`X-WebKit-CSP`,
+`X-Content-Security-Policy`), which only browsers that cannot reach a GOV.UK service read.
+
+[`stopOnShutdownSignals`](src/server/plugins/graceful-stop.js) stops the server on SIGINT or SIGTERM, letting requests in
+flight finish for up to ten seconds while it refuses new connections, then exits. It listens for the signals only while
+the server runs, so tests that start and stop servers leave no listeners behind.
 
 ## The session page
 
@@ -195,20 +221,6 @@ Run:
 
 ```bash
 docker run -p 3000:3000 trade-imports-ins-administration
-```
-
-### Docker Compose
-
-A local environment with:
-
-- Floci (replacing Localstack) for AWS services (S3, SQS)
-- Redis
-- MongoDB
-- This service.
-- A commented out backend example.
-
-```bash
-docker compose up --build -d
 ```
 
 ### Dependabot
